@@ -97,8 +97,22 @@ the home screen, and can cache maps offline. A native app can come later if need
 - Backend: Fly.io / Render free tier, or run locally on a laptop to start.
 - Terrain tiles: pre-generated and served as static files (PMTiles) — cheap and fast.
 
-## 7. Open decisions
+## 7. Decisions (Dec 2026)
 
-- Web app (PWA) first vs. native iOS app?
-- Is offline use in the field a must-have for v1, or later?
-- Run the backend locally on a laptop, or host it so it works from a phone anywhere?
+- **Phone-friendly web app (PWA) first.** A native app may come later.
+- **Offline is in scope from the start.** Zones download to the phone's cache.
+- **Hosted, so it works from the phone anywhere.** The app is a static site. Live data that
+  browsers can't fetch directly (UAC, SNOTEL) will be pulled by a scheduled GitHub Action
+  into static JSON, so no server to run or pay for.
+- **Phase 1 terrain uses AWS Terrain Tiles** (USGS 3DEP, about 10 m source in this area), with
+  slope and aspect computed in the browser. Moving to the 1 m lidar (pre-built tiles) is a
+  later upgrade if the 10 m detail isn't enough.
+
+## 8. Status
+
+- [x] Phase 0: setup
+- [x] Phase 1: terrain map (slope, aspect, hillshade, 3D, tap-to-inspect, GPS, offline zones)
+- [ ] Phase 2: route drawing
+- [ ] Phase 3: conditions
+- [ ] Phase 4: smart planner
+- [ ] Phase 5: field polish

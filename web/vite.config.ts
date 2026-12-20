@@ -1,0 +1,59 @@
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
+
+// BASE_PATH lets the same build work at a domain root (Vercel/Cloudflare) or under
+// /backcountry/ (GitHub Pages).
+const base = process.env.BASE_PATH ?? '/'
+
+export default defineConfig({
+  base,
+  worker: { format: 'es' },
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      manifest: {
+        name: 'Backcountry — Wasatch Ski Touring Planner',
+        short_name: 'Backcountry',
+        description: 'Slope angle, aspect, conditions and route planning for the Wasatch.',
+        theme_color: '#1c2430',
+        background_color: '#1c2430',
+        display: 'standalone',
+        orientation: 'any',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // Cache names must match src/lib/offline.ts so downloaded zones are served offline.
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/basemap\.nationalmap\.gov\/.*\/tile\//,
+            handler: 'CacheFirst',
+            options: { cacheName: 'tiles-basemap', cacheableResponse: { statuses: [200] } },
+          },
+          {
+            urlPattern: /^https:\/\/elevation-tiles-prod\.s3\.amazonaws\.com\//,
+            handler: 'CacheFirst',
+            options: { cacheName: 'tiles-dem', cacheableResponse: { statuses: [200] } },
+          },
+          {
+            urlPattern: /^https:\/\/tile\.opentopomap\.org\//,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'tiles-opentopo',
+              expiration: { maxEntries: 2000, maxAgeSeconds: 30 * 24 * 3600 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
+      },
+    }),
+  ],
+})

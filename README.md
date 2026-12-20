@@ -1,1 +1,37 @@
 # Backcountry
+
+A free backcountry ski-touring planner for the central Wasatch: Park City ridgeline,
+Big & Little Cottonwood, Millcreek, and Sundance / Timpanogos.
+
+See [PLAN.md](PLAN.md) for the full roadmap.
+
+## What works now (Phase 1)
+
+- **Slope-angle shading** with standard avalanche-terrain breaks (27° → 50°+)
+- **Aspect** layer (N/NE/E/…), **hillshade**, and **3D terrain**
+- **Tap anywhere** for elevation (ft), slope angle and aspect
+- Base maps: USGS Topo, USGS satellite, OpenTopoMap
+- **GPS** "you are here"
+- **Offline maps**: download a zone (or the current view) on Wi-Fi; slope, aspect,
+  3D and tap-to-inspect all keep working with no signal
+- Installable on your phone's home screen (PWA)
+
+Slope and aspect are computed in the browser from USGS 3DEP elevation (via the free
+AWS Terrain Tiles dataset). That's why they work offline once the zone is downloaded.
+
+## Run it locally
+
+```bash
+cd web
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # production build in web/dist
+```
+
+## Install on your phone
+
+Open the hosted URL in Safari, tap **Share → Add to Home Screen**. Then open
+**Offline** and download the zones you ski, while you're on Wi-Fi.
+
+> Planning aid only. Always read the Utah Avalanche Center forecast, carry rescue gear,
+> and make decisions in the field.

@@ -1,0 +1,96 @@
+// Offline map downloads. Tiles are written straight into the same Cache Storage
+// buckets the service worker reads from (see vite.config.ts runtimeCaching), so a
+// downloaded zone renders with no signal — including slope/aspect, which are
+// computed from the cached elevation tiles.
+
+import { BASEMAPS } from './layers'
+import { DEM_MAX_ZOOM, demTileUrl } from './terrain'
+
+export const CACHE_BASEMAP = 'tiles-basemap'
+export const CACHE_DEM = 'tiles-dem'
+
+export type BBox = [west: number, south: number, east: number, north: number]
+
+export type Zone = { id: string; name: string; bbox: BBox; center: [number, number]; zoom: number }
+
+export const ZONES: Zone[] = [
+  { id: 'lcc', name: 'Little Cottonwood', bbox: [-111.8, 40.53, -111.58, 40.6], center: [-111.68, 40.565], zoom: 12.5 },
+  { id: 'bcc', name: 'Big Cottonwood', bbox: [-111.8, 40.58, -111.56, 40.68], center: [-111.68, 40.63], zoom: 12.2 },
+  { id: 'pc', name: 'Park City Ridgeline', bbox: [-111.62, 40.58, -111.5, 40.7], center: [-111.565, 40.635], zoom: 12.5 },
+  { id: 'mill', name: 'Millcreek', bbox: [-111.78, 40.66, -111.6, 40.73], center: [-111.69, 40.695], zoom: 12.5 },
+  { id: 'timp', name: 'Sundance / Timpanogos', bbox: [-111.72, 40.33, -111.55, 40.47], center: [-111.635, 40.4], zoom: 12 },
+]
+
+const lon2x = (lon: number, z: number) => Math.floor(((lon + 180) / 360) * 2 ** z)
+const lat2y = (lat: number, z: number) => {
+  const r = (lat * Math.PI) / 180
+  return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z)
+}
+
+export function tilesInBBox(bbox: BBox, minZ: number, maxZ: number): [number, number, number][] {
+  const out: [number, number, number][] = []
+  for (let z = minZ; z <= maxZ; z++) {
+    const x0 = lon2x(bbox[0], z), x1 = lon2x(bbox[2], z)
+    const y0 = lat2y(bbox[3], z), y1 = lat2y(bbox[1], z)
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push([z, x, y])
+  }
+  return out
+}
+
+export type DownloadPlan = { urls: { url: string; cache: string }[] }
+
+export function planDownload(bbox: BBox, basemapId: string): DownloadPlan {
+  const urls: DownloadPlan['urls'] = []
+  const base = BASEMAPS.find((b) => b.id === basemapId && b.offline) ?? BASEMAPS[0]
+  for (const [z, x, y] of tilesInBBox(bbox, 9, base.maxzoom)) {
+    urls.push({
+      url: base.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)),
+      cache: CACHE_BASEMAP,
+    })
+  }
+  for (const [z, x, y] of tilesInBBox(bbox, 9, DEM_MAX_ZOOM)) {
+    urls.push({ url: demTileUrl(z, x, y), cache: CACHE_DEM })
+  }
+  return { urls }
+}
+
+export async function runDownload(
+  plan: DownloadPlan,
+  onProgress: (done: number, total: number, failed: number) => void,
+  signal: AbortSignal,
+) {
+  if (navigator.storage?.persist) await navigator.storage.persist().catch(() => false)
+  const caches_ = new Map<string, Cache>()
+  for (const name of new Set(plan.urls.map((u) => u.cache))) caches_.set(name, await caches.open(name))
+  let next = 0, done = 0, failed = 0
+  const total = plan.urls.length
+  const worker = async () => {
+    while (next < total && !signal.aborted) {
+      const { url, cache } = plan.urls[next++]
+      const c = caches_.get(cache)!
+      try {
+        if (!(await c.match(url))) {
+          const res = await fetch(url, { mode: 'cors', signal })
+          if (res.ok) await c.put(url, res)
+          else failed++
+        }
+      } catch {
+        if (!signal.aborted) failed++
+      }
+      done++
+      if (done % 10 === 0 || done === total) onProgress(done, total, failed)
+    }
+  }
+  await Promise.all(Array.from({ length: 6 }, worker))
+  return { done, failed }
+}
+
+export async function storageEstimate() {
+  const est = await navigator.storage?.estimate?.()
+  return est ? { usedMB: (est.usage ?? 0) / 1e6, quotaMB: (est.quota ?? 0) / 1e6 } : null
+}
+
+export async function clearOffline() {
+  await caches.delete(CACHE_BASEMAP)
+  await caches.delete(CACHE_DEM)
+}
