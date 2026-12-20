@@ -1,0 +1,104 @@
+# Backcountry — Project Plan
+
+A free, self-built backcountry ski route planner for the central Wasatch:
+Park City ridgeline, Big & Little Cottonwood Canyons, and the Sundance / Timpanogos area.
+
+> **Safety note:** this tool helps with planning. It never replaces the Utah Avalanche
+> Center forecast, avalanche training (AIARE 1+), proper gear, partners, or judgment in the field.
+
+---
+
+## 1. Goals
+
+| # | Feature | What it means |
+|---|---------|---------------|
+| 1 | **Detailed terrain map** | High-res topo + hillshade, contour lines, zoom to individual gullies |
+| 2 | **Slope angle & aspect layers** | Color-coded slope angle (the 30–45° avalanche band), aspect (N/NE/E…) and elevation bands |
+| 3 | **Route drawing** | Tap to draw a route; see distance, vertical gain/loss, elevation profile, max slope, time estimate |
+| 4 | **Weather** | Point forecast for the route (temp, wind, snowfall, freezing level) |
+| 5 | **Snowpack** | Snow depth / new snow / SWE from nearby SNOTEL stations + a gridded snow-depth layer |
+| 6 | **Avalanche forecast** | Daily UAC danger rating + danger rose (aspect × elevation), overlaid on the map |
+| 7 | **Auto route planner** | Give start, end (or "loop") and time available → app proposes a route that fits the time and avoids terrain that matches today's dangerous aspects/elevations |
+| 8 | **Field use** | Works on a phone, offline maps for no-service zones, GPX export to Garmin/other apps |
+
+## 2. Free data sources
+
+| Need | Source | Notes |
+|------|--------|-------|
+| Elevation (the core of everything) | **USGS 3DEP 1 m lidar DEM** (+ Utah UGRC lidar) | Free; 1 m resolution covers the whole area. Used for hillshade, slope, aspect, routing |
+| Basemap | OpenTopoMap / USGS National Map tiles / OpenStreetMap | Trails, roads, trailheads, place names |
+| Weather | **NWS API** (`api.weather.gov`) + **Open-Meteo** | Free, no key. NWS gridpoint forecasts include snowfall amount |
+| Snowpack (stations) | **NRCS SNOTEL** (AWDB API) | Stations e.g. Brighton, Snowbird, Thaynes Canyon, Mill-D North, Cascade Mountain, Timpanogos Divide |
+| Snowpack (gridded) | **NOAA NOHRSC SNODAS** | Daily ~1 km snow depth & SWE grid → map layer |
+| Weather stations | MesoWest / Synoptic (free tier key) | Ridge-top wind, recent snow at UDOT/ski-area stations |
+| Avalanche | **Utah Avalanche Center** forecasts (Salt Lake + Provo regions) | Danger rating, danger rose, problems, discussion |
+
+## 3. Architecture
+
+```
+ Phone / laptop browser (installable PWA)
+ ┌──────────────────────────────────────────────┐
+ │ React + TypeScript + MapLibre GL             │
+ │  - map, layers, route drawing, profile chart │
+ │  - offline tile cache (service worker)       │
+ └───────────────┬──────────────────────────────┘
+                 │ JSON / tiles
+ ┌───────────────▼──────────────────────────────┐
+ │ API server — Python FastAPI                  │
+ │  - /weather, /snowpack, /avalanche (cached)  │
+ │  - /route/analyze, /route/plan (A* on DEM)   │
+ └───────────────┬──────────────────────────────┘
+                 │
+ ┌───────────────▼──────────────────────────────┐
+ │ Data pipeline (run once, then nightly)       │
+ │  - download 3DEP DEM tiles for the bbox      │
+ │  - build hillshade/slope/aspect raster tiles │
+ │  - pull SNODAS, SNOTEL, UAC daily            │
+ └──────────────────────────────────────────────┘
+```
+
+**Why a web app (PWA) first:** one codebase works on phone and laptop, can be "installed" to
+the home screen, and can cache maps offline. A native app can come later if needed.
+
+**Area of interest (rough bbox):** lon −111.85 to −111.45, lat 40.30 to 40.72
+(Park City ridgeline → Cottonwoods → Timpanogos/Sundance).
+
+## 4. Smart route planner — how it works
+
+1. **Cost grid** from the DEM (~5–10 m cells for speed). Each cell gets a travel cost:
+   - Uphill skinning: comfortable up to ~25°; steeper needs switchbacks (more distance) or is blocked.
+   - Downhill: fine on skiable slopes; cliffs/very steep terrain blocked.
+   - **Avalanche penalty:** slopes 30–45° get a cost multiplier scaled by today's UAC danger for
+     that cell's aspect + elevation band. Runout zones below steep slopes get a penalty too.
+2. **Time model:** Munter method (standard in ski touring) — up ≈ 4 units/hr, down ≈ 10 units/hr,
+   where 1 unit = 1 km horizontal or 100 m of climbing. Adjustable to your personal pace
+   (and later calibrated from your own Garmin/Strava tours).
+3. **Search:** A* path between start and end. For "I have N hours," search candidate
+   objectives/loops and pick routes that maximize good skiing within the time budget,
+   returning a few options ranked by time, vertical and avalanche exposure.
+4. **Output:** route on map, elevation profile, time breakdown, list of avalanche-terrain
+   segments with their aspect/angle, GPX download.
+
+## 5. Phases
+
+| Phase | Deliverable | Rough size |
+|-------|-------------|-----------|
+| **0. Setup** | Repo structure, frontend + backend scaffolds, CI, this plan | small |
+| **1. Terrain map** | DEM pipeline for the bbox; hillshade, slope-angle, aspect layers; MapLibre map with layer toggles | medium |
+| **2. Route drawing** | Draw/edit route, stats + elevation profile, Munter time, save routes locally, GPX import/export | medium |
+| **3. Conditions** | Weather panel, SNOTEL station markers with charts, SNODAS snow-depth layer, UAC danger + rose; "conditions along my route" summary | medium |
+| **4. Smart planner** | Cost grid + A*, avalanche-aware penalties, time-budget routes, multiple options | large |
+| **5. Field-ready** | PWA install, offline tile download for selected zones, GPS "you are here", mobile polish | medium |
+| **6. Later ideas** | Personal pace from Garmin/Strava, trip log, sun/shade timing by aspect, sharing routes with partners | — |
+
+## 6. Hosting (free options)
+
+- Frontend: GitHub Pages / Cloudflare Pages / Vercel (free).
+- Backend: Fly.io / Render free tier, or run locally on a laptop to start.
+- Terrain tiles: pre-generated and served as static files (PMTiles) — cheap and fast.
+
+## 7. Open decisions
+
+- Web app (PWA) first vs. native iOS app?
+- Is offline use in the field a must-have for v1, or later?
+- Run the backend locally on a laptop, or host it so it works from a phone anywhere?
