@@ -30,7 +30,9 @@ export function WeatherPanel({ onClose, getMapCenter, precipOn, onTogglePrecip }
       let p = getMapCenter()
       if (where === 'gps') {
         p = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(
-          (pos) => res({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+          // Round to ~1 km before asking the weather service: plenty for a 2.5 km forecast grid,
+          // and it doesn't send your exact position anywhere.
+          (pos) => res({ lat: Math.round(pos.coords.latitude * 100) / 100, lng: Math.round(pos.coords.longitude * 100) / 100 }),
           () => rej(new Error('Location unavailable. Allow location access or use the map centre.')),
           { enableHighAccuracy: false, timeout: 15_000, maximumAge: 300_000 },
         ))

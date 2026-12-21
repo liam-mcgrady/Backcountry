@@ -22,6 +22,10 @@ See [PLAN.md](PLAN.md) for the full roadmap.
   reminder that goes off at your overdue time (works even if you lose signal). During the trip:
   turnaround countdown, "I'm out safe", text-my-location, call 911. Plus a setup checklist for
   iPhone satellite SOS, Find My, Medical ID and Garmin incident detection.
+- **Live recording**: record a tour with the phone's GPS. Shows time, distance, climbed/descended,
+  elevation, speed or vertical rate, slope and aspect under you, whether you're in or below avalanche
+  terrain, and your turnaround countdown. Saves as a tour with the full analysis. Stays on the phone
+- **Laptop gestures**: Shift + scroll rotates, Option + scroll tilts (plus two-finger click-drag)
 - **Tours**: import a Garmin .FIT (or the .zip from Garmin Connect's *Export Original*) or a
   .GPX from Strava. You get climbs and runs, vertical, heart rate, an elevation profile, your
   personal Munter pace, aspects skied, and how long you spent in or below avalanche terrain,

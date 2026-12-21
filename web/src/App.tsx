@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap, MapMouseEvent, RasterTileSource } from 'maplibre-gl'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -12,7 +12,10 @@ import { NotesPanel } from './components/NotesPanel'
 import { LearnPanel } from './components/LearnPanel'
 import { WeatherPanel } from './components/WeatherPanel'
 import { PrecipBar } from './components/PrecipBar'
-import { addTourLayer, showTour } from './lib/tourLayer'
+import { RecordCard } from './components/RecordCard'
+import { getRecording, subscribe as subscribeRecorder } from './lib/recorder'
+import { finePointer, installTrackpadGestures } from './lib/trackpad'
+import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
 import { addNotesLayer, loadNotes, setNotesData, type FieldNote } from './lib/notes'
 import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, queryPoint, registerTerrainProtocols } from './lib/terrain'
 import { DEFAULT_RUNOUT, EXPOSURE_CLASSES, EXPOSURE_MIN_ZOOM, RUNOUT_PRESETS, exposureAt, exposureTiles, exposureText, registerExposureProtocol } from './lib/exposure'
@@ -32,6 +35,7 @@ maplibregl.setWorkerUrl(maplibreWorkerUrl)
 export default function App() {
   const mapEl = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MlMap | null>(null)
+  const geoRef = useRef<maplibregl.GeolocateControl | null>(null)
   const [panel, setPanel] = useState<Panel>('none')
   const [basemap, setBasemap] = useState(BASEMAPS[0].id)
   const [slopeOn, setSlopeOn] = useState(true)
@@ -44,6 +48,8 @@ export default function App() {
   const [hillshadeOn, setHillshadeOn] = useState(false)
   const [terrain3d, setTerrain3d] = useState(false)
   const [precipOn, setPrecipOn] = useState(false)
+  const [tourOpenId, setTourOpenId] = useState<string | null>(null)
+  const recording = useSyncExternalStore(subscribeRecorder, getRecording)
   const [online, setOnline] = useState(navigator.onLine)
   const [mapReady, setMapReady] = useState(false)
   const tripStore = useActiveTrip()
@@ -71,6 +77,7 @@ export default function App() {
     map.once('load', () => {
       addAvalancheLayer(map)
       addTourLayer(map)
+      addLiveLayer(map)
       addNotesLayer(map)
       setMapReady(true)
     })
@@ -78,11 +85,11 @@ export default function App() {
     loadAvalanches().then(setAvData).catch(() => setAvData({ updated: null, source: '', records: [] }))
     ;(window as unknown as { __map: MlMap }).__map = map // handy for debugging in the console
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right')
-    map.addControl(
-      new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
-      'top-right',
-    )
+    const geo = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true })
+    geoRef.current = geo
+    map.addControl(geo, 'top-right')
     map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left')
+    installTrackpadGestures(map)
 
     const popup = new maplibregl.Popup({ closeButton: true, maxWidth: '280px' })
     const showRecord = (id: string) => {
@@ -175,6 +182,9 @@ export default function App() {
           {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
         </select>
         {!online && <span className="badge">Offline</span>}
+        {recording && panel !== 'none' && (
+          <button className="badge rec" onClick={() => setPanel('none')}>● {recording.status === 'paused' ? 'Paused' : 'REC'}</button>
+        )}
       </div>
       {tripStore.active && <TripBanner trip={tripStore.active} onOpen={() => setPanel('safety')} />}
 
@@ -234,10 +244,22 @@ export default function App() {
           <label><input type="checkbox" checked={terrain3d} onChange={(e) => setTerrain3d(e.target.checked)} /> 3D terrain</label>
           {aspectOn && <AspectLegend inline />}
           <p className="muted">Tap anywhere on the map for elevation, slope and aspect.</p>
+          {finePointer() && (
+            <p className="muted">
+              <b>Laptop:</b> Shift + two-finger scroll rotates, Option + scroll tilts, or click and drag with two fingers.
+              Tap the compass (top right) to face north again. ◎ centres the map on you.
+            </p>
+          )}
         </Sheet>
       )}
 
-      {precipOn && mapReady && mapRef.current && <PrecipBar map={mapRef.current} onClose={() => setPrecipOn(false)} />}
+      <div className="bottomstack">
+        {precipOn && mapReady && mapRef.current && <PrecipBar map={mapRef.current} onClose={() => setPrecipOn(false)} />}
+        {recording && mapReady && mapRef.current && (
+          <RecordCard map={mapRef.current} alpha={runout} trip={tripStore.active}
+            onFinished={(t) => { setTourOpenId(t.id); setPanel('tours') }} />
+        )}
+      </div>
 
       {panel === 'weather' && (
         <WeatherPanel onClose={() => setPanel('none')} precipOn={precipOn}
@@ -248,7 +270,9 @@ export default function App() {
       {panel === 'safety' && <SafetyPanel store={tripStore} onClose={() => setPanel('none')} />}
 
       {panel === 'tours' && (
-        <ToursPanel alpha={runout} notes={notes} onClose={() => setPanel('none')}
+        <ToursPanel alpha={runout} notes={notes} openId={tourOpenId}
+          onRecordStart={() => { setPanel('none'); geoRef.current?.trigger() }}
+          onClose={() => { setPanel('none'); setTourOpenId(null) }}
           onShow={(t) => mapRef.current && showTour(mapRef.current, t)} />
       )}
 

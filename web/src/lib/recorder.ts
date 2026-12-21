@@ -1,0 +1,274 @@
+// Live activity recording with the phone's GPS.
+//
+// Everything stays on the device: positions go into localStorage while recording and into
+// IndexedDB as a Tour when you stop. Nothing is uploaded anywhere.
+//
+// Limitation (iOS): a web app only gets GPS while it's open and the screen is on. We hold a
+// screen wake lock while recording; if the phone locks or you switch apps, the track has a gap
+// that is drawn straight across when you come back.
+
+import type { TrackPoint } from './activity'
+import { distanceM } from './avalanches'
+import { queryPoint } from './terrain'
+
+const KEY = 'backcountry.recording.v1'
+const MAX_ACCURACY_M = 40 // ignore fixes worse than this
+const MIN_STEP_M = 4 // and fixes that haven't moved meaningfully...
+const MIN_STEP_S = 30 // ...unless this long has passed (keeps time and elevation ticking)
+const GAP_S = 60
+const ELE_HYSTERESIS_M = 4 // vertical change needed before counting gain or loss
+const SAVE_EVERY_MS = 10_000
+
+export type RecPoint = TrackPoint & { acc: number; gpsEle: number | null }
+
+export type Recording = {
+  id: string
+  status: 'recording' | 'paused'
+  startedAt: number
+  /** Total ms spent paused (not counted in elapsed time). */
+  pausedMs: number
+  pausedAt: number | null
+  points: RecPoint[]
+  /** Times the GPS stream stopped for more than a minute (app closed, phone locked). */
+  gaps: number
+}
+
+export type LiveStats = {
+  elapsedS: number
+  movingS: number
+  distanceM: number
+  ascentM: number
+  descentM: number
+  eleM: number | null
+  maxEleM: number | null
+  /** Recent horizontal speed, m/s. */
+  speed: number | null
+  /** Recent vertical rate, m/h (positive climbing). */
+  vertRate: number | null
+  avgMovingSpeed: number | null
+  accuracyM: number | null
+  lastFixAgeS: number | null
+  points: number
+  gaps: number
+}
+
+type Listener = () => void
+
+let rec: Recording | null = load()
+let watchId: number | null = null
+let wakeLock: { release: () => Promise<void> } | null = null
+let lastSave = 0
+let lastFix: { t: number; acc: number } | null = null
+let error = ''
+let wantFix = false
+const listeners = new Set<Listener>()
+
+function load(): Recording | null {
+  try {
+    const s = localStorage.getItem(KEY)
+    return s ? (JSON.parse(s) as Recording) : null
+  } catch {
+    return null
+  }
+}
+
+function save(force = false) {
+  const now = Date.now()
+  if (!force && now - lastSave < SAVE_EVERY_MS) return
+  lastSave = now
+  try {
+    if (rec) localStorage.setItem(KEY, JSON.stringify(rec))
+    else localStorage.removeItem(KEY)
+  } catch {
+    error = 'Phone storage is full: the recording may not survive closing the app.'
+  }
+}
+
+const emit = () => listeners.forEach((l) => l())
+
+export function subscribe(l: Listener) {
+  listeners.add(l)
+  return () => { listeners.delete(l) }
+}
+export const getRecording = () => rec
+export const getRecorderError = () => error
+export const getLastFix = () => lastFix
+
+async function lockScreen() {
+  try {
+    const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock
+    if (wl && !wakeLock) wakeLock = await wl.request('screen')
+  } catch {
+    // not supported or refused (low battery mode): recording still works while the screen is on
+  }
+}
+function unlockScreen() {
+  wakeLock?.release().catch(() => {})
+  wakeLock = null
+}
+
+async function onPosition(pos: GeolocationPosition) {
+  const { latitude: lat, longitude: lng, accuracy, altitude } = pos.coords
+  lastFix = { t: pos.timestamp, acc: accuracy }
+  error = ''
+  if (!rec || rec.status !== 'recording') return emit()
+  if (accuracy > MAX_ACCURACY_M) return emit()
+  const prev = rec.points.at(-1)
+  if (prev) {
+    const step = distanceM(prev.lat, prev.lng, lat, lng)
+    const dtS = (pos.timestamp - prev.t) / 1000
+    if (step < Math.max(MIN_STEP_M, accuracy / 2) && dtS < MIN_STEP_S) return emit()
+    if (dtS > GAP_S) rec.gaps++
+  }
+  // Terrain-model elevation is steadier than phone GPS altitude; fall back to GPS when the
+  // terrain tile isn't available (offline and not downloaded).
+  let ele: number | null = altitude ?? null
+  try { ele = (await queryPoint(lng, lat)).elevationM } catch { /* keep GPS altitude */ }
+  if (!rec || rec.status !== 'recording') return emit()
+  rec.points.push({ t: pos.timestamp, lat, lng, ele, hr: null, acc: Math.round(accuracy), gpsEle: altitude ?? null })
+  save()
+  emit()
+}
+
+function onError(e: GeolocationPositionError) {
+  error = e.code === e.PERMISSION_DENIED
+    ? 'Location permission is off. On iPhone: Settings → Privacy & Security → Location Services → Safari Websites → While Using.'
+    : 'Waiting for GPS… (go outside with a view of the sky)'
+  emit()
+}
+
+function startWatch() {
+  if (watchId != null || !('geolocation' in navigator)) return
+  watchId = navigator.geolocation.watchPosition(onPosition, onError, {
+    enableHighAccuracy: true, maximumAge: 0, timeout: 30_000,
+  })
+}
+function stopWatch() {
+  if (watchId != null) navigator.geolocation.clearWatch(watchId)
+  watchId = null
+}
+
+/** Start the GPS without recording (to see accuracy before you press start). */
+export function warmUp() {
+  wantFix = true
+  startWatch()
+}
+export function coolDown() {
+  wantFix = false
+  if (!rec) stopWatch()
+}
+
+export function start() {
+  rec = { id: crypto.randomUUID(), status: 'recording', startedAt: Date.now(), pausedMs: 0, pausedAt: null, points: [], gaps: 0 }
+  startWatch()
+  lockScreen()
+  save(true)
+  emit()
+}
+
+export function pause() {
+  if (!rec || rec.status !== 'recording') return
+  rec.status = 'paused'
+  rec.pausedAt = Date.now()
+  unlockScreen()
+  save(true)
+  emit()
+}
+
+export function resume() {
+  if (!rec || rec.status !== 'paused') return
+  rec.pausedMs += Date.now() - (rec.pausedAt ?? Date.now())
+  rec.pausedAt = null
+  rec.status = 'recording'
+  startWatch()
+  lockScreen()
+  save(true)
+  emit()
+}
+
+/** Stop and hand back the finished recording; the caller saves it as a Tour. */
+export function finish(): Recording | null {
+  const done = rec
+  if (done?.status === 'paused') done.pausedMs += Date.now() - (done.pausedAt ?? Date.now())
+  rec = null
+  unlockScreen()
+  if (!wantFix) stopWatch()
+  save(true)
+  emit()
+  return done
+}
+
+export function discard() {
+  rec = null
+  unlockScreen()
+  if (!wantFix) stopWatch()
+  save(true)
+  emit()
+}
+
+// Keep going across reloads, and re-take the wake lock when the app comes back to the front.
+if (rec) {
+  if (rec.status === 'recording') { startWatch(); lockScreen() }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && rec?.status === 'recording') { wakeLock = null; lockScreen(); startWatch() }
+  if (document.visibilityState === 'hidden') save(true)
+})
+window.addEventListener('pagehide', () => save(true))
+
+export function liveStats(r: Recording, now = Date.now()): LiveStats {
+  const pts = r.points
+  const pausedNow = r.status === 'paused' && r.pausedAt ? now - r.pausedAt : 0
+  let dist = 0, moving = 0, up = 0, down = 0, maxEle: number | null = null
+  let ref: number | null = null // elevation reference for hysteresis
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]
+    if (p.ele != null) {
+      maxEle = maxEle == null ? p.ele : Math.max(maxEle, p.ele)
+      if (ref == null) ref = p.ele
+      else if (p.ele - ref >= ELE_HYSTERESIS_M) { up += p.ele - ref; ref = p.ele }
+      else if (ref - p.ele >= ELE_HYSTERESIS_M) { down += ref - p.ele; ref = p.ele }
+    }
+    if (i === 0) continue
+    const q = pts[i - 1]
+    const d = distanceM(q.lat, q.lng, p.lat, p.lng)
+    const dt = (p.t - q.t) / 1000
+    dist += d
+    if (dt <= GAP_S && d / Math.max(dt, 1) > 0.2) moving += dt
+  }
+  // Recent rates from the last ~2 min (speed) and ~5 min (vertical).
+  const since = (s: number) => {
+    const t0 = (pts.at(-1)?.t ?? now) - s * 1000
+    let i = pts.length - 1
+    while (i > 0 && pts[i - 1].t >= t0) i--
+    return i
+  }
+  const last = pts.at(-1)
+  let speed: number | null = null, vertRate: number | null = null
+  if (last && pts.length > 2) {
+    const i = since(120)
+    let d = 0
+    for (let k = i + 1; k < pts.length; k++) d += distanceM(pts[k - 1].lat, pts[k - 1].lng, pts[k].lat, pts[k].lng)
+    const dt = (last.t - pts[i].t) / 1000
+    speed = dt > 10 ? d / dt : null
+    const j = since(300)
+    const dtv = (last.t - pts[j].t) / 1000
+    if (dtv > 60 && last.ele != null && pts[j].ele != null) vertRate = ((last.ele - pts[j].ele!) / dtv) * 3600
+  }
+  return {
+    elapsedS: Math.max(0, (now - r.startedAt - r.pausedMs - pausedNow) / 1000),
+    movingS: moving,
+    distanceM: dist,
+    ascentM: up,
+    descentM: down,
+    eleM: last?.ele ?? null,
+    maxEleM: maxEle,
+    speed,
+    vertRate,
+    avgMovingSpeed: moving > 0 ? dist / moving : null,
+    accuracyM: lastFix ? lastFix.acc : null,
+    lastFixAgeS: lastFix ? (now - lastFix.t) / 1000 : null,
+    points: pts.length,
+    gaps: r.gaps,
+  }
+}

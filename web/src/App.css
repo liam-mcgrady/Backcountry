@@ -162,15 +162,18 @@
 .sheet > * { flex-shrink: 0; }
 
 /* Precipitation timeline (floats above the nav bar) */
-.precipbar {
+.bottomstack {
   position: absolute; left: 8px; right: 8px; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 6;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+.bottomstack > * { pointer-events: auto; }
+.app:has(.sheet) .bottomstack { display: none; }
+@media (min-width: 700px) { .bottomstack { right: auto; width: 400px; } }
+.precipbar {
   background: rgba(255,255,255,.96); border-radius: 14px; box-shadow: 0 2px 12px rgba(0,0,0,.25);
   padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13px;
 }
-.app:has(.sheet) .precipbar { display: none; }
-.app:has(.precipbar) .maplibregl-ctrl-bottom-left, .app:has(.precipbar) .maplibregl-ctrl-bottom-right {
-  bottom: calc(150px + env(safe-area-inset-bottom));
-}
+.app:has(.bottomstack > *):not(:has(.sheet)) .maplibregl-ctrl-bottom-left { display: none; }
 .precip-row { display: flex; align-items: center; gap: 8px; }
 .precip-main { flex: 1; min-width: 0; }
 .precip-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -204,3 +207,29 @@
 .wx-detail { font-size: 13px; color: #333; margin: 6px 0 0; }
 .stats.four { grid-template-columns: repeat(4, 1fr); }
 .err { color: #b3261e; font-size: 14px; }
+
+/* Live recording */
+.reccard {
+  background: rgba(255,255,255,.97); border-radius: 14px; box-shadow: 0 2px 12px rgba(0,0,0,.25);
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px;
+}
+.reccard.small { flex-direction: row; align-items: center; gap: 6px; border: none; font-weight: 600; font-size: 14px; text-align: left; }
+.reccard .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #d61928; animation: pulse 1.2s infinite; vertical-align: 0; }
+.reccard .dot.paused { background: #999; animation: none; }
+@keyframes pulse { 50% { opacity: .3; } }
+.rec-head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.rec-head .gps { margin-left: auto; font-weight: 500; color: #1e8f4e; font-size: 12px; }
+.rec-head .gps.weak { color: #b3261e; }
+.rec-head .link { border: none; background: none; font-size: 18px; padding: 0 4px; color: #555; }
+.rec-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 8px; }
+.rec-grid div { display: flex; flex-direction: column; }
+.rec-grid b { font-size: 20px; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.rec-grid span { font-size: 11px; color: #6b7684; }
+.rec-here, .rec-turn { border-radius: 8px; padding: 4px 8px; background: #eef6f0; color: #145c33; }
+.rec-here.warn, .rec-turn.warn { background: #fff3e0; color: #8a4b00; }
+.rec-here.bad, .rec-turn.bad { background: #fdecea; color: #8a1c10; }
+.rec-actions { display: flex; gap: 6px; }
+.rec-actions button { flex: 1; padding: 8px; border-radius: 10px; border: 1px solid #ccd3db; background: #fff; font-weight: 600; }
+.rec-actions button.primary { background: #1c2430; color: #fff; border-color: #1c2430; }
+.rec-actions button.danger { color: #b3261e; }
+.badge.rec { background: #d61928; color: #fff; border: none; font-weight: 700; }

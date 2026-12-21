@@ -7,12 +7,16 @@ import { analyseTour, dur, ft, mi, thin, type Tour } from '../lib/tour'
 import { ASPECTS } from '../lib/terrain'
 import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import type { FieldNote } from '../lib/notes'
+import { RecordStart } from './RecordCard'
+import { getRecording } from '../lib/recorder'
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
-export function ToursPanel({ onClose, onShow, alpha, notes }: {
+export function ToursPanel({ onClose, onShow, alpha, notes, openId, onRecordStart }: {
   onClose: () => void
+  openId?: string | null
+  onRecordStart: () => void
   onShow: (t: Tour | null) => void
   alpha: number
   notes: FieldNote[]
@@ -21,10 +25,15 @@ export function ToursPanel({ onClose, onShow, alpha, notes }: {
   const [sel, setSel] = useState<Tour | null>(null)
   const [busy, setBusy] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const [recording, setRecording] = useState(false)
 
   useEffect(() => {
-    dbAll<Tour>('tours').then((t) => setTours(t.sort((a, b) => b.points[0].t - a.points[0].t)))
-  }, [])
+    dbAll<Tour>('tours').then((t) => {
+      setTours(t.sort((a, b) => b.points[0].t - a.points[0].t))
+      const o = openId && t.find((x) => x.id === openId)
+      if (o) { setSel(o); onShow(o) }
+    })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = async (t: Tour) => {
     // Re-analyse if the runout setting changed since it was saved.
@@ -163,8 +172,19 @@ export function ToursPanel({ onClose, onShow, alpha, notes }: {
     <Sheet title="Tours" onClose={onClose}>
       <input ref={fileRef} type="file" accept=".fit,.gpx,.zip,application/octet-stream,application/gpx+xml,application/zip" multiple hidden
         onChange={(e) => { if (e.target.files?.length) importFiles(e.target.files); e.target.value = '' }} />
+      <h3>Record with this phone</h3>
+      {getRecording() ? (
+        <p className="muted">A recording is running. Close this panel to see it.</p>
+      ) : recording ? (
+        <RecordStart onStart={onRecordStart} />
+      ) : (
+        <div className="stack">
+          <button className="primary" onClick={() => setRecording(true)}>● Record a tour (live GPS)</button>
+        </div>
+      )}
+      <h3>Import from your watch</h3>
       <div className="stack">
-        <button className="primary" onClick={() => fileRef.current?.click()}>Import a Garmin .FIT / .ZIP or .GPX file</button>
+        <button onClick={() => fileRef.current?.click()}>Import a Garmin .FIT / .ZIP or .GPX file</button>
       </div>
       {busy && <p>{busy}</p>}
       <details className="howto">
@@ -174,7 +194,7 @@ export function ToursPanel({ onClose, onShow, alpha, notes }: {
         <p><b>Strava:</b> open the activity on strava.com → ⋯ → <i>Export GPX</i> (or <i>Export Original</i> for the watch's .FIT).</p>
         <p>Record tours on the watch with the backcountry ski profile. Its barometric altimeter and heart rate make the analysis much better than phone GPS.</p>
       </details>
-      {tours.length === 0 && !busy && <p className="muted">No tours yet. Import one to see your climbs, runs, pace, and time spent in or under avalanche terrain.</p>}
+      {tours.length === 0 && !busy && <p className="muted">No tours yet. Record or import one to see your climbs, runs, pace, and time spent in or under avalanche terrain.</p>}
       {tours.map((t) => (
         <button key={t.id} className="tour-item" onClick={() => open(t)}>
           <b>{t.name}</b>

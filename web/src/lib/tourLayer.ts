@@ -48,3 +48,28 @@ export function showTour(map: MlMap, tour: Tour | null) {
     map.fitBounds(b, { padding: { top: 60, bottom: 380, left: 30, right: 30 }, maxZoom: 15 })
   }
 }
+
+/** The track being recorded right now. */
+export function addLiveLayer(map: MlMap) {
+  if (map.getSource('live')) return
+  map.addSource('live', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+  map.addLayer({
+    id: 'live-casing', type: 'line', source: 'live',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-width': 7 },
+  })
+  map.addLayer({
+    id: 'live-line', type: 'line', source: 'live',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#1f6feb', 'line-width': 4 },
+  })
+}
+
+export function setLiveTrack(map: MlMap, coords: [number, number][]) {
+  const src = map.getSource('live') as GeoJSONSource | undefined
+  if (!src) return
+  src.setData({
+    type: 'FeatureCollection',
+    features: coords.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }] : [],
+  })
+}
