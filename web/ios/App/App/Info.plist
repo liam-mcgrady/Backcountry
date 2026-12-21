@@ -28,6 +28,10 @@
 	<string>Keeps recording your tour while the screen is locked. Your location stays on this iPhone.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Uses the compass to show which way you are facing on the map.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

@@ -129,7 +129,7 @@ export function RecordCard({ map, alpha, trip, onFinished }: {
         </div>
       )}
       {(err || saving) && <p className="muted small">{saving || err}</p>}
-      {rec.gaps > 0 && !saving && <p className="muted small">{rec.gaps} GPS gap{rec.gaps > 1 ? 's' : ''}: keep the app open with the screen on while recording.</p>}
+      {rec.gaps > 0 && !saving && <p className="muted small">{rec.gaps} GPS gap{rec.gaps > 1 ? 's' : ''}{R.NATIVE ? ': check Settings → Backcountry → Location is set to Always.' : ': keep the app open with the screen on while recording.'}</p>}
       <div className="rec-actions">
         {paused
           ? <button className="primary" onClick={R.resume}>Resume</button>
@@ -166,8 +166,10 @@ export function RecordStart({ onStart }: { onStart: () => void }) {
       </p>
       <button className="primary" onClick={() => { R.start(); onStart() }}>● Start recording</button>
       <p className="muted small">
-        Your track stays on this phone. It isn't uploaded or shared with anyone. iPhone web apps only get GPS while the app is open with the
-        screen on, so the screen stays awake while recording, which uses battery: bring a battery pack. For an all-day
+        Your track stays on this phone. It isn't uploaded or shared with anyone.{' '}
+        {R.NATIVE
+          ? <>You can lock the screen: recording keeps going (iPhone shows a blue location pill). Choose <b>Always</b> when asked for location. GPS still uses battery, so bring a battery pack. For an all-day</>
+          : <>iPhone web apps only get GPS while the app is open with the screen on, so the screen stays awake while recording, which uses battery: bring a battery pack. (The iPhone app version records with the screen locked.) For an all-day</>}
         track, also record on your Garmin watch and import the file afterwards (better altitude and heart rate).
       </p>
     </div>

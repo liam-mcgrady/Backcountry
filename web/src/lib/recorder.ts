@@ -7,6 +7,8 @@
 // screen wake lock while recording; if the phone locks or you switch apps, the track has a gap
 // that is drawn straight across when you come back.
 
+import { Capacitor, registerPlugin } from '@capacitor/core'
+import type { BackgroundGeolocationPlugin } from '@capacitor-community/background-geolocation'
 import type { TrackPoint } from './activity'
 import { distanceM } from './avalanches'
 import { queryPoint } from './terrain'
@@ -95,6 +97,7 @@ export const getRecorderError = () => error
 export const getLastFix = () => lastFix
 
 async function lockScreen() {
+  if (NATIVE) return // native app records with the screen locked; no need to keep it awake
   try {
     const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock
     if (wl && !wakeLock) wakeLock = await wl.request('screen')
@@ -107,7 +110,9 @@ function unlockScreen() {
   wakeLock = null
 }
 
-async function onPosition(pos: GeolocationPosition) {
+type Pos = { timestamp: number; coords: { latitude: number; longitude: number; accuracy: number; altitude: number | null } }
+
+async function onPosition(pos: Pos) {
   const { latitude: lat, longitude: lng, accuracy, altitude } = pos.coords
   lastFix = { t: pos.timestamp, acc: accuracy }
   error = ''
@@ -137,13 +142,50 @@ function onError(e: GeolocationPositionError) {
   emit()
 }
 
+// In the native iPhone app, a background-location watcher keeps the GPS running with the
+// screen locked (iOS shows the blue location pill). On the website, iOS only gives GPS
+// while the page is open with the screen on, so there we hold a screen wake lock instead.
+export const NATIVE = Capacitor.isNativePlatform()
+const BackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation')
+let nativeId: Promise<string> | null = null
+
 function startWatch() {
+  if (NATIVE) {
+    if (nativeId) return
+    nativeId = BackgroundGeolocation.addWatcher(
+      {
+        backgroundTitle: 'Recording your tour',
+        backgroundMessage: 'Backcountry is recording your track.',
+        requestPermissions: true, stale: false, distanceFilter: 3,
+      },
+      (loc, err) => {
+        if (err) {
+          error = err.code === 'NOT_AUTHORIZED'
+            ? 'Location is off for Backcountry. Settings → Backcountry → Location → Always, to record with the screen locked.'
+            : 'Waiting for GPS… (go outside with a view of the sky)'
+          return emit()
+        }
+        if (!loc) return
+        void onPosition({
+          timestamp: loc.time ?? Date.now(),
+          coords: { latitude: loc.latitude, longitude: loc.longitude, accuracy: loc.accuracy, altitude: loc.altitude },
+        })
+      },
+    )
+    nativeId.catch(() => { nativeId = null })
+    return
+  }
   if (watchId != null || !('geolocation' in navigator)) return
   watchId = navigator.geolocation.watchPosition(onPosition, onError, {
     enableHighAccuracy: true, maximumAge: 0, timeout: 30_000,
   })
 }
 function stopWatch() {
+  if (nativeId) {
+    const p = nativeId
+    nativeId = null
+    p.then((id) => BackgroundGeolocation.removeWatcher({ id })).catch(() => {})
+  }
   if (watchId != null) navigator.geolocation.clearWatch(watchId)
   watchId = null
 }

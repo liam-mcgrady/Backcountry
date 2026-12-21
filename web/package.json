@@ -12,6 +12,7 @@
     "ios:sync": "vite build && cap sync ios"
   },
   "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.1",
     "@capacitor/core": "^9.2.0",
     "@capacitor/geolocation": "^9.0.1",
     "@capacitor/ios": "^9.2.0",
