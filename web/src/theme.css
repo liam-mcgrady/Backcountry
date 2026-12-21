@@ -291,3 +291,27 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .plancard .rec-grid b.red { color: var(--bad); }
 .plancard { gap: 5px; padding: 8px 10px; }
 .plancard p.small { margin: 0; }
+
+/* First-launch welcome */
+.welcome {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px;
+  background: radial-gradient(120% 80% at 50% 0%, rgba(30,58,138,.75), rgba(15,23,42,.92));
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade .3s ease-out;
+}
+@keyframes fade { from { opacity: 0; } }
+.welcome-card {
+  width: min(420px, 100%); background: var(--surface); border-radius: 24px; padding: 28px 24px 20px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.4); text-align: center; display: flex; flex-direction: column; gap: 10px;
+}
+.welcome-card h2 { margin: 6px 0 0; font-size: 22px; letter-spacing: -0.02em; }
+.welcome-card p { margin: 0; color: var(--ink-2); line-height: 1.5; font-size: 15px; }
+.welcome-icon {
+  width: 64px; height: 64px; margin: 0 auto; border-radius: 20px; display: grid; place-items: center;
+  background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff;
+}
+.welcome-icon.warn { background: linear-gradient(135deg, #c2410c, #f59e0b); }
+.welcome-dots { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+.welcome-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.welcome-dots i.on { background: var(--accent); width: 20px; border-radius: 4px; }
+.welcome-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.welcome-actions .primary { margin-left: auto; border: none; border-radius: 12px; padding: 12px 22px; font-weight: 700; font-size: 15px; }

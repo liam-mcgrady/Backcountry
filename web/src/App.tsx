@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap, MapMouseEvent, RasterTileSource } from 'maplibre-gl'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -11,10 +11,13 @@ import {
 import { BASEMAPS, buildStyle } from './lib/layers'
 import { Sheet } from './components/Sheet'
 import { SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel'
-import { ToursPanel } from './components/ToursPanel'
 import { NotesPanel } from './components/NotesPanel'
-import { LearnPanel } from './components/LearnPanel'
 import { WeatherPanel } from './components/WeatherPanel'
+import { Welcome } from './components/Welcome'
+
+// Heavier panels load on first use: the Garmin FIT decoder (Tours) and KaTeX + lessons (Learn).
+const ToursPanel = lazy(() => import('./components/ToursPanel').then((m) => ({ default: m.ToursPanel })))
+const LearnPanel = lazy(() => import('./components/LearnPanel').then((m) => ({ default: m.LearnPanel })))
 import { PrecipBar } from './components/PrecipBar'
 import { Planner, type MapClick } from './components/Planner'
 import { FlyThrough } from './components/FlyThrough'
@@ -204,6 +207,7 @@ export default function App() {
   return (
     <div className="app">
       <div ref={mapEl} className="map" />
+      <Welcome />
 
       <div className="topbar">
         <div className="brand"><Mountain size={18} strokeWidth={2.4} /><span>Backcountry</span></div>
@@ -328,11 +332,13 @@ export default function App() {
       {panel === 'safety' && <SafetyPanel store={tripStore} onClose={() => setPanel('none')} />}
 
       {panel === 'tours' && (
+        <Suspense fallback={<LoadingSheet />}>
         <ToursPanel alpha={runout} notes={notes} openId={tourOpenId}
           onFly={(samples, name) => { setPanel('none'); setFly({ samples, name }) }}
           onRecordStart={() => { setPanel('none'); geoRef.current?.trigger() }}
           onClose={() => { setPanel('none'); setTourOpenId(null) }}
           onShow={(t) => mapRef.current && showTour(mapRef.current, t)} />
+        </Suspense>
       )}
 
       {panel === 'notes' && (
@@ -342,7 +348,7 @@ export default function App() {
           onFocus={(n) => n.lat != null && mapRef.current?.flyTo({ center: [n.lng!, n.lat], zoom: Math.max(14, mapRef.current.getZoom()) })} />
       )}
 
-      {panel === 'learn' && <LearnPanel onClose={() => setPanel('none')} />}
+      {panel === 'learn' && <Suspense fallback={<LoadingSheet />}><LearnPanel onClose={() => setPanel('none')} /></Suspense>}
 
       {panel === 'offline' && (
         <OfflinePanel
@@ -356,6 +362,10 @@ export default function App() {
       )}
     </div>
   )
+}
+
+function LoadingSheet() {
+  return <div className="sheet"><p className="muted" style={{ padding: '24px 0' }}>Loading…</p></div>
 }
 
 function AvalancheStatus({ data }: { data: AvalancheData | null }) {

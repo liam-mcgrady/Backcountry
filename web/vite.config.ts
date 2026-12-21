@@ -18,8 +18,8 @@ export default defineConfig({
         name: 'Backcountry — Wasatch Ski Touring Planner',
         short_name: 'Backcountry',
         description: 'Slope angle, aspect, conditions and route planning for the Wasatch.',
-        theme_color: '#1c2430',
-        background_color: '#1c2430',
+        theme_color: '#0f172a',
+        background_color: '#0f172a',
         display: 'standalone',
         orientation: 'any',
         icons: [
