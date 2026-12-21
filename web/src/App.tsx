@@ -4,6 +4,10 @@ import type { Map as MlMap, MapMouseEvent, RasterTileSource } from 'maplibre-gl'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './App.css'
+import './theme.css'
+import {
+  CloudSnow, Download, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
+} from 'lucide-react'
 import { BASEMAPS, buildStyle } from './lib/layers'
 import { Sheet } from './components/Sheet'
 import { SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel'
@@ -177,6 +181,7 @@ export default function App() {
       <div ref={mapEl} className="map" />
 
       <div className="topbar">
+        <div className="brand"><Mountain size={18} strokeWidth={2.4} /><span>Backcountry</span></div>
         <select defaultValue="" onChange={(e) => flyTo(e.target.value)} aria-label="Jump to zone">
           <option value="" disabled>Jump to…</option>
           {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
@@ -191,18 +196,22 @@ export default function App() {
       {exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
 
       <nav className="nav">
+        <div className="nav-brand"><Mountain size={24} strokeWidth={2.4} /><span>Backcountry</span></div>
         {([
-          ['layers', '🗺', 'Layers'], ['weather', '❄', 'Weather'], ['offline', '⬇', 'Offline'], ['tours', '📈', 'Tours'],
-          ['notes', '✎', 'Notes'], ['learn', '🎓', 'Learn'], ['safety', '⛑', 'Safety'],
-        ] as [Panel, string, string][]).map(([id, icon, label]) => (
+          ['layers', LayersIcon, 'Map'], ['weather', CloudSnow, 'Weather'], ['tours', Footprints, 'Tours'],
+          ['notes', NotebookPen, 'Notes'], ['learn', GraduationCap, 'Learn'], ['safety', ShieldPlus, 'Safety'],
+        ] as [Panel, LucideIcon, string][]).map(([id, Icon, label]) => (
           <button key={id} className={`${panel === id ? 'on' : ''} ${id === 'safety' ? 'safety' : ''}`} onClick={() => toggle(id)}>
-            <span>{icon}</span>{label}
+            <Icon size={22} strokeWidth={panel === id ? 2.4 : 1.9} /><span>{label}</span>
           </button>
         ))}
       </nav>
 
       {panel === 'layers' && (
         <Sheet title="Map layers" onClose={() => setPanel('none')}>
+          <button className="offline-entry" onClick={() => setPanel('offline')}>
+            <Download size={18} /> <span><b>Offline maps</b><small>Download a zone for no-signal use</small></span>
+          </button>
           <h3>Base map</h3>
           <div className="seg">
             {BASEMAPS.map((b) => (
