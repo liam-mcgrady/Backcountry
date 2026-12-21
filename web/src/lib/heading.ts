@@ -6,6 +6,25 @@
 
 import * as maplibregl from 'maplibre-gl'
 import type { GeolocateControl, Map as MlMap } from 'maplibre-gl'
+import { magvar } from 'magvar'
+
+// Phone compasses report MAGNETIC north; the map is drawn to TRUE north. In the Wasatch
+// magnetic north is ~10.5° east, so uncorrected headings point ~10° too far left.
+// Declination comes from the World Magnetic Model (WMM2025) for the current position.
+let declination = 10.5
+export function updateDeclination(lat: number, lng: number) {
+  try { const d = magvar(lat, lng); if (Number.isFinite(d)) declination = d } catch { /* keep last */ }
+}
+
+// Manual fine-tune (e.g. a MagSafe case or wallet pulls the compass), saved on the device.
+const OFFSET_KEY = 'backcountry.compassOffset.v1'
+export const getCompassOffset = () => Number(localStorage.getItem(OFFSET_KEY)) || 0
+export function setCompassOffset(deg: number) {
+  const v = Math.max(-45, Math.min(45, Math.round(deg)))
+  if (v) localStorage.setItem(OFFSET_KEY, String(v)); else localStorage.removeItem(OFFSET_KEY)
+  return v
+}
+const toTrue = (magnetic: number) => (magnetic + declination + getCompassOffset() + 720) % 360
 
 type OrientationEventIOS = DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number }
 type PermissionAPI = { requestPermission?: () => Promise<string> }
@@ -36,12 +55,12 @@ export function watchHeading(cb: (heading: number, accuracy: number | null) => v
   const onIOS = (e: Event) => {
     const ev = e as OrientationEventIOS
     if (ev.webkitCompassHeading == null || ev.webkitCompassHeading < 0) return
-    emit((ev.webkitCompassHeading + screenAngle()) % 360, ev.webkitCompassAccuracy ?? null)
+    emit(toTrue(ev.webkitCompassHeading + screenAngle()), ev.webkitCompassAccuracy ?? null)
   }
   const onAbs = (e: Event) => {
     const ev = e as DeviceOrientationEvent
     if (ev.alpha == null) return
-    emit((360 - ev.alpha + screenAngle()) % 360, null)
+    emit(toTrue(360 - ev.alpha + screenAngle()), null)
   }
   const absolute = 'ondeviceorientationabsolute' in window
   window.addEventListener(absolute ? 'deviceorientationabsolute' : 'deviceorientation', absolute ? onAbs : onIOS)
@@ -79,6 +98,7 @@ export class HeadingCone {
 
     geo.on('geolocate', (p) => {
       this.pos = [p.coords.longitude, p.coords.latitude]
+      updateDeclination(p.coords.latitude, p.coords.longitude)
       // No compass (or none lately): fall back to GPS course while moving.
       if (Date.now() - this.compassAt > 3000 && p.coords.heading != null && !Number.isNaN(p.coords.heading) && (p.coords.speed ?? 0) > 0.6) {
         this.set(p.coords.heading, null)

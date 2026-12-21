@@ -28,7 +28,7 @@ import { RecordCard } from './components/RecordCard'
 import { getRecording, subscribe as subscribeRecorder } from './lib/recorder'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
-import { HeadingCone } from './lib/heading'
+import { HeadingCone, getCompassOffset, setCompassOffset } from './lib/heading'
 import { RESORT_LAYERS, resortFeatureHTML } from './lib/resorts'
 import { addNotesLayer, loadNotes, setNotesData, type FieldNote } from './lib/notes'
 import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, filterTiles, queryPoint, registerTerrainProtocols, type TerrainFilter } from './lib/terrain'
@@ -268,6 +268,7 @@ export default function App() {
         )}
         <button className={`fab ${terrain3d ? 'on' : ''}`} onClick={() => toggle3d(!terrain3d)} aria-label="3D terrain" title="3D terrain">3D</button>
       </div>
+      {coneState.follow && panel === 'none' && <CompassTune />}
       {terrain3d && panel === 'none' && (
         <div className={`view3d glass ${coneState.has ? 'lower' : ''}`}>
           <span>Relief</span>
@@ -518,5 +519,21 @@ function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getV
       </div>
       <p className="muted">{usage}</p>
     </Sheet>
+  )
+}
+
+/** Fine-tune the compass while following heading: point at something you can see on the map. */
+function CompassTune() {
+  const [off, setOff] = useState(getCompassOffset)
+  const nudge = (d: number) => setOff(setCompassOffset(off + d))
+  return (
+    <div className="compass-tune glass">
+      <span>Cone off? Point at a lift or peak and nudge</span>
+      <div>
+        <button onClick={() => nudge(-2)} aria-label="Rotate cone left">⟲ 2°</button>
+        <b onClick={() => setOff(setCompassOffset(0))} title="Reset">{off > 0 ? '+' : ''}{off}°</b>
+        <button onClick={() => nudge(2)} aria-label="Rotate cone right">2° ⟳</button>
+      </div>
+    </div>
   )
 }
