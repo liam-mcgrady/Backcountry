@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
+import { clockTime, daylight } from '../lib/sun'
 import { cachedForecast, fetchPointForecast, type PointForecast } from '../lib/weather'
 
 type Props = {
@@ -78,6 +79,16 @@ export function WeatherPanel({ onClose, getMapCenter, precipOn, onTogglePrecip }
             </div>
           ))}
 
+          {(() => {
+            const today = daylight(fc.lat, fc.lng)
+            const tmr = daylight(fc.lat, fc.lng, new Date(Date.now() + 86400000))
+            return (
+              <p className="muted">
+                ☀ Today: sunrise <b>{clockTime(today.sunrise)}</b>, sunset <b>{clockTime(today.sunset)}</b>, last light {clockTime(today.dusk)}.
+                Tomorrow: {clockTime(tmr.sunrise)}–{clockTime(tmr.sunset)}.
+              </p>
+            )
+          })()}
           <h3>Forecast new snow</h3>
           <div className="stats four">
             <div><b>{inch(fc.totals.h24)}″</b><span>next 24 h</span></div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { daylight, clockTime } from '../lib/sun'
 import { Sheet } from './Sheet'
 import {
   GEAR, downloadFile, loadTrips, locationMessage, newTrip, overdueDate, overdueICS, planMessage, safeMessage,
@@ -180,6 +181,19 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
         <label className="field">Start<input type="time" value={draft.start} onChange={(e) => set('start', e.target.value)} /></label>
         <label className="field">Turnaround<input type="time" value={draft.turnaround} onChange={(e) => set('turnaround', e.target.value)} /></label>
       </div>
+      {(() => {
+        // Central Wasatch; close enough for every zone in the app.
+        const dl = daylight(40.6, -111.65, new Date(`${draft.date}T12:00:00`))
+        const [th, tm] = draft.turnaround.split(':').map(Number)
+        const turnMin = th * 60 + tm
+        const duskMin = dl.dusk ? dl.dusk.getHours() * 60 + dl.dusk.getMinutes() : null
+        return (
+          <p className={`muted small ${duskMin != null && turnMin > duskMin - 120 ? 'warn-text' : ''}`}>
+            Sunrise {clockTime(dl.sunrise)} · sunset {clockTime(dl.sunset)} · last light {clockTime(dl.dusk)}.
+            {duskMin != null && turnMin > duskMin - 120 ? ' Your turnaround leaves under 2 hours of light for the way out: bring a headlamp or turn around earlier.' : ''}
+          </p>
+        )
+      })()}
       <label className="field">If no word from me by, contacts act at
         <input type="time" value={draft.overdue} onChange={(e) => set('overdue', e.target.value)} />
       </label>

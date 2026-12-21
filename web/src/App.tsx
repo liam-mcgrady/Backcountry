@@ -45,6 +45,7 @@ export default function App() {
   const mapRef = useRef<MlMap | null>(null)
   const geoRef = useRef<maplibregl.GeolocateControl | null>(null)
   const mapClickRef = useRef<MapClick | null>(null)
+  const [planStart, setPlanStart] = useState<{ at: [number, number]; n: number } | null>(null)
   const [fly, setFly] = useState<{ samples: RouteSample[]; name: string } | null>(null)
   const [panel, setPanel] = useState<Panel>('none')
   const [basemap, setBasemap] = useState(BASEMAPS[0].id)
@@ -113,6 +114,13 @@ export default function App() {
       popup.getElement()?.addEventListener('click', (ev) => {
         const li = (ev.target as HTMLElement).closest('[data-av]') as HTMLElement | null
         if (li) showRecord(li.dataset.av!)
+        const act = (ev.target as HTMLElement).closest('[data-route]') as HTMLElement | null
+        if (act) {
+          const [x, y] = act.dataset.route!.split(',').map(Number)
+          popup.remove()
+          setPlanStart({ at: [x, y], n: Date.now() })
+          panelRef.current('plan')
+        }
       })
     })
     map.on('click', async (e: MapMouseEvent) => {
@@ -134,7 +142,8 @@ export default function App() {
            <div>Slope <b>${p.slope.toFixed(0)}°</b> · Aspect <b>${aspectName(p.aspect)}</b> (${p.aspect.toFixed(0)}°)</div>
            ${cls === null ? '' : `<div>${exposureText(cls)}</div>`}
            ${avRef.current?.records.length ? nearbyHTML(nearby(avRef.current.records, lat, lng, NEARBY_MI * 1609.34), NEARBY_MI) : ''}
-           <div class="muted">${lat.toFixed(5)}, ${lng.toFixed(5)}</div></div>`,
+           <div class="muted">${lat.toFixed(5)}, ${lng.toFixed(5)}</div>
+           <button class="popup-act" data-route="${lng},${lat}">Plan a route from here</button></div>`,
         )
       } catch {
         popup.setHTML('<div class="pt">No terrain data here (offline and not downloaded?)</div>')
@@ -305,7 +314,7 @@ export default function App() {
       )}
 
       {mapReady && mapRef.current && (
-        <Planner map={mapRef.current} active={panel === 'plan'} alpha={runout} clickRef={mapClickRef}
+        <Planner map={mapRef.current} active={panel === 'plan'} alpha={runout} clickRef={mapClickRef} startAt={planStart}
           onClose={() => setPanel('none')}
           onFly={(samples, name) => { setPanel('none'); setFly({ samples, name }) }} />
       )}

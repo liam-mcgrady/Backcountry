@@ -15,6 +15,7 @@ import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import { ASPECTS } from '../lib/terrain'
 import { downloadFile } from '../lib/trip'
 import type { Tour } from '../lib/tour'
+import { clockTime, daylight } from '../lib/sun'
 
 const FT = 3.28084
 const MI = 1609.34
@@ -44,8 +45,10 @@ function usePace() {
   return pace
 }
 
-export function Planner({ map, active, alpha, clickRef, onClose, onFly }: {
+export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt }: {
   map: MlMap
+  /** Start a new smart route at this point (from the map's tap popup). */
+  startAt?: { at: LngLat; n: number } | null
   active: boolean
   alpha: number
   clickRef: MutableRefObject<MapClick | null>
@@ -72,6 +75,14 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly }: {
   }, [])
 
   const wps = useMemo(() => route?.waypoints ?? [], [route])
+
+  useEffect(() => {
+    if (!startAt) return
+    history.current = []
+    setRoute({ ...newRoute(), via: [startAt.at], waypoints: [startAt.at], avoid: 1 })
+    setAnalysis(null)
+    setMode('draw')
+  }, [startAt?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const smart = route?.via != null
   const editPts = useMemo(() => (route?.via ?? route?.waypoints ?? []), [route])
 
@@ -215,9 +226,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly }: {
             <div><b>{(dist / MI).toFixed(2)}</b><span>miles</span></div>
             <div><b>{a ? `${Math.round(a.ascentM * FT).toLocaleString()}′` : '–'}</b><span>climb</span></div>
             <div><b>{a ? hm(a.hours) : '–'}</b><span>est. time</span></div>
-            <div><b>{a?.maxSlope != null ? `${a.maxSlope.toFixed(0)}°` : '–'}</b><span>steepest</span></div>
-            <div><b>{a ? (a.avalancheM / MI).toFixed(2) : '–'}</b><span className="red">mi in av. terrain</span></div>
-            <div><b>{a ? (a.exposedM / MI).toFixed(2) : '–'}</b><span className="orange">mi below it</span></div>
+            <div><b className={a && a.avalancheM > 0 ? 'red' : ''}>{a ? (a.avalancheM / MI).toFixed(2) : '–'}</b><span>mi in av. terrain</span></div>
           </div>
           <div className="seg small">
             <button className={!smart ? 'on' : ''} onClick={() => setRoute((r) => r && { ...r, via: undefined })}>Straight lines</button>
@@ -295,8 +304,20 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly }: {
             <p className="muted small">
               Time uses the Munter method (1 unit = 1 km or 100 m of climbing) at {climbRate.toFixed(1)} units/h up and {descentRate.toFixed(0)} down
               {pace ? `: your average from ${pace.n} tour${pace.n > 1 ? 's' : ''}.` : ', typical touring pace. Import or record tours to use your own.'}
-              {' '}Add breaks and transitions. The line is straight between your points, so the real path will be a bit longer.
+              {' '}Add breaks and transitions{route.via ? '' : '. The line is straight between your points, so the real path will be a bit longer'}.
             </p>
+            {(() => {
+              const s0 = a.samples[0]
+              const dl = daylight(s0.lat, s0.lng)
+              if (!dl.dusk) return null
+              // Moving time plus ~25% for breaks and transitions, finishing by last light.
+              const latest = new Date(dl.dusk.getTime() - a.hours * 1.25 * 3.6e6)
+              return (
+                <p className="muted small">
+                  To finish by last light today ({clockTime(dl.dusk)}), start by <b>{clockTime(latest)}</b> (moving time + 25% for breaks).
+                </p>
+              )
+            })()}
           </>
         )}
         <div className="stack">
