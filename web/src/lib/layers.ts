@@ -67,6 +67,16 @@ export function buildStyle(): StyleSpecification {
   return {
     version: 8,
     sources,
+    // Sky and atmospheric haze, visible when the map is tilted in 3D.
+    sky: {
+      'sky-color': '#7fb3e6',
+      'horizon-color': '#e8eef5',
+      'fog-color': '#e8eef5',
+      'fog-ground-blend': 0.6,
+      'horizon-fog-blend': 0.6,
+      'sky-horizon-blend': 0.5,
+      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 12, 0.6, 15, 0.2],
+    },
     layers: [
       ...BASEMAPS.map((b, i) => ({
         id: b.id,

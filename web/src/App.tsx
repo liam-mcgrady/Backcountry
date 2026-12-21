@@ -51,6 +51,7 @@ export default function App() {
   runoutRef.current = runout
   const [hillshadeOn, setHillshadeOn] = useState(false)
   const [terrain3d, setTerrain3d] = useState(false)
+  const [exaggeration, setExaggeration] = useState(1.4)
   const [precipOn, setPrecipOn] = useState(false)
   const [tourOpenId, setTourOpenId] = useState<string | null>(null)
   const recording = useSyncExternalStore(subscribeRecorder, getRecording)
@@ -74,7 +75,7 @@ export default function App() {
       style: buildStyle(),
       center: [-111.66, 40.6],
       zoom: 11.3,
-      maxPitch: 75,
+      maxPitch: 85,
       attributionControl: { compact: true },
     })
     mapRef.current = map
@@ -159,17 +160,24 @@ export default function App() {
       const tiles = exposureTiles(runout)
       if (src && src.tiles?.[0] !== tiles[0]) src.setTiles(tiles)
       map.setLayoutProperty('hillshade', 'visibility', hillshadeOn ? 'visible' : 'none')
-      map.setTerrain(terrain3d ? { source: 'dem-terrain', exaggeration: 1.2 } : null)
-      if (terrain3d && map.getPitch() < 30) map.easeTo({ pitch: 60 })
-      if (!terrain3d && map.getPitch() > 0) map.easeTo({ pitch: 0 })
+      map.setTerrain(terrain3d ? { source: 'dem-terrain', exaggeration } : null)
     }
-  }, [mapReady, avOn, avData, basemap, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, terrain3d])
+  }, [mapReady, avOn, avData, basemap, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, terrain3d, exaggeration])
 
   useEffect(() => {
     if (mapReady && mapRef.current) setNotesData(mapRef.current, notes)
   }, [mapReady, notes])
 
   const toggle = (p: Panel) => setPanel(panel === p ? 'none' : p)
+
+  // Entering 3D tilts the camera into the mountains; leaving it flattens back to a map.
+  const toggle3d = (on: boolean) => {
+    setTerrain3d(on)
+    const m = mapRef.current
+    if (!m) return
+    if (on) m.easeTo({ pitch: 68, zoom: Math.max(m.getZoom(), 12.5), duration: 1200 })
+    else m.easeTo({ pitch: 0, bearing: 0, duration: 800 })
+  }
 
   const flyTo = (zoneId: string) => {
     const z = ZONES.find((z) => z.id === zoneId)
@@ -193,6 +201,19 @@ export default function App() {
       </div>
       {tripStore.active && <TripBanner trip={tripStore.active} onOpen={() => setPanel('safety')} />}
 
+      <div className="fab-col">
+        <button className={`fab ${terrain3d ? 'on' : ''}`} onClick={() => toggle3d(!terrain3d)} aria-label="3D terrain" title="3D terrain">3D</button>
+      </div>
+      {terrain3d && panel === 'none' && (
+        <div className="view3d glass">
+          <span>Relief</span>
+          {[1, 1.4, 2].map((x) => (
+            <button key={x} className={exaggeration === x ? 'on' : ''} onClick={() => setExaggeration(x)}>{x}×</button>
+          ))}
+          <span className="sep" />
+          <button className={basemap === 'usgs-imagery' ? 'on' : ''} onClick={() => setBasemap(basemap === 'usgs-imagery' ? 'usgs-topo' : 'usgs-imagery')}>Satellite</button>
+        </div>
+      )}
       {exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
 
       <nav className="nav">
@@ -250,7 +271,7 @@ export default function App() {
           )}
           <label><input type="checkbox" checked={aspectOn} onChange={(e) => setAspectOn(e.target.checked)} /> Aspect</label>
           <label><input type="checkbox" checked={hillshadeOn} onChange={(e) => setHillshadeOn(e.target.checked)} /> Hillshade</label>
-          <label><input type="checkbox" checked={terrain3d} onChange={(e) => setTerrain3d(e.target.checked)} /> 3D terrain</label>
+          <label><input type="checkbox" checked={terrain3d} onChange={(e) => toggle3d(e.target.checked)} /> 3D terrain</label>
           {aspectOn && <AspectLegend inline />}
           <p className="muted">Tap anywhere on the map for elevation, slope and aspect.</p>
           {finePointer() && (

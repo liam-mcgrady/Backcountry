@@ -174,7 +174,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 
 /* ---------- Floating map action buttons (3D, etc.) ---------- */
 .fab-col {
-  position: absolute; right: 10px; top: calc(150px + env(safe-area-inset-top)); z-index: 4;
+  position: absolute; right: 10px; top: calc(192px + env(safe-area-inset-top)); z-index: 4;
   display: flex; flex-direction: column; gap: 8px;
 }
 .fab {
@@ -219,3 +219,15 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   .maplibregl-ctrl-bottom-right { bottom: 0; }
   .app:has(.sheet) .maplibregl-ctrl-bottom-left { left: calc(var(--rail-w) + var(--panel-w)); }
 }
+
+/* 3D view controls */
+.view3d {
+  position: absolute; top: calc(240px + env(safe-area-inset-top)); right: 10px; z-index: 4;
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px; border-radius: 12px;
+  border: 1px solid var(--chrome-line); font-size: 11px; color: var(--chrome-muted); text-align: center; width: 58px;
+}
+.view3d button {
+  border: none; background: transparent; color: var(--chrome-ink); border-radius: 8px; padding: 6px 0; font-weight: 700; font-size: 12px;
+}
+.view3d button.on { background: rgba(125, 211, 252, .22); color: #fff; }
+.view3d .sep { height: 1px; background: var(--chrome-line); margin: 2px 0; }
