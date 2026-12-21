@@ -28,6 +28,7 @@ import { RecordCard } from './components/RecordCard'
 import { getRecording, subscribe as subscribeRecorder } from './lib/recorder'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
+import { SosSheet } from './components/SosSheet'
 import { SkiFrom } from './components/SkiFrom'
 import type { DescentTarget } from './lib/descent'
 import { HeadingCone, getCompassOffset, setCompassOffset } from './lib/heading'
@@ -41,7 +42,7 @@ import {
 } from './lib/avalanches'
 import { ZONES, clearOffline, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
-type Panel = 'none' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
+type Panel = 'none' | 'sos' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
 const M_TO_FT = 3.28084
 const NEARBY_MI = 0.5
 
@@ -263,6 +264,7 @@ export default function App() {
 
       <div className="topbar">
         <div className="brand"><Mountain size={18} strokeWidth={2.4} /><span>Backcountry</span></div>
+        <button className="sos-btn" onClick={() => setPanel(panel === 'sos' ? 'none' : 'sos')} aria-label="Emergency SOS">SOS</button>
         <select defaultValue="" onChange={(e) => flyTo(e.target.value)} aria-label="Jump to zone">
           <option value="" disabled>Jump to…</option>
           {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
@@ -412,6 +414,7 @@ export default function App() {
           onFocus={(n) => n.lat != null && mapRef.current?.flyTo({ center: [n.lng!, n.lat], zoom: Math.max(14, mapRef.current.getZoom()) })} />
       )}
 
+      {panel === 'sos' && <SosSheet onClose={() => setPanel('none')} />}
       {panel === 'learn' && <Suspense fallback={<LoadingSheet />}><LearnPanel onClose={() => setPanel('none')} /></Suspense>}
 
       {panel === 'offline' && (

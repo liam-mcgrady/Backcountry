@@ -376,3 +376,27 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .chip.warn { background: var(--warn-soft); color: var(--warn); }
 .chip.bad { background: var(--bad-soft); color: var(--bad); }
 .tiny { font-size: 11px; margin: 0; }
+
+/* SOS */
+.sos-btn {
+  flex: none; height: 38px; padding: 0 12px; border-radius: 12px; border: none; background: #dc2626; color: #fff;
+  font-weight: 900; letter-spacing: .06em; font-size: 13px; box-shadow: 0 2px 10px rgba(220,38,38,.45);
+}
+.sos-call {
+  display: flex; align-items: center; justify-content: center; gap: 10px; padding: 16px; border-radius: 16px;
+  background: #dc2626; color: #fff !important; font-size: 20px; font-weight: 800; text-decoration: none;
+}
+.sos-note svg { vertical-align: -2px; }
+.sos-fix { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.sos-coords { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.sos-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sos-preset {
+  display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: 14px; text-decoration: none; font-weight: 700; font-size: 14px;
+  border: 1px solid var(--line); color: var(--ink) !important; background: var(--surface);
+}
+.sos-preset.ok svg { color: var(--ok); }
+.sos-preset.warn { background: var(--warn-soft); }
+.sos-preset.bad { background: #dc2626; color: #fff !important; border-color: #dc2626; grid-column: 1 / -1; justify-content: center; }
+.sos-contact input { min-width: 0; flex: 1; }
+.sos-compare summary { font-weight: 700; cursor: pointer; }
+.sos-preset svg { flex: none; }
