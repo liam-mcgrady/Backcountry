@@ -145,3 +145,69 @@ token (request at utahavalanchecenter.org/api-access). Plan once a token exists:
    maps them to the schema in `web/src/lib/avalanches.ts`, and commits
    `web/public/data/avalanches.json`.
 3. The same job can pull the daily forecast (danger rating + danger rose) for Phase 3.
+
+---
+
+## 11. Vision v2: a complete backcountry companion
+
+The app grows from a map into a companion for the whole day: **learn → plan → go → record → review**.
+
+| Module | What it does | Works offline? | Needs a server? |
+|--------|--------------|----------------|-----------------|
+| **A. Map & terrain** | Slope, aspect, exposure, history, offline zones | ✅ | No (done) |
+| **B. Daily briefing** | UAC forecast (danger by aspect and elevation, avalanche problems, discussion), NWS weather, SNOTEL snow. Checks *your planned route* against today's danger rose and flags the segments that match | Last download | No (GitHub Action + UAC token) |
+| **C. Learn** | A structured, evidence-based curriculum (below). Forecast terms link to the lesson that explains them | ✅ | No |
+| **D. Field notes** | GPS-tagged notes, photos, and structured observations (red flags, snowpit, stability tests, weather). Stored on the phone, exportable, optional "send to UAC" | ✅ | No |
+| **E. Tracking & activity data** | Record tours in the app; import GPX/FIT/TCX from Garmin, Strava and others; analyse vertical, pace, time in avalanche terrain, aspects skied; calibrate your personal Munter pace | ✅ (recording and import) | Only for Strava auto-sync |
+| **F. Safety & check-in** | Trip plan shared with contacts, overdue alerts, live location share when you have signal | Partly | **Yes** |
+
+### C. Learn: curriculum outline
+
+Each lesson is short, cites its sources, and ends with a quiz or a field drill. Order:
+
+1. **The avalanche triangle**: terrain, snowpack, weather, and the human factor on top.
+2. **Terrain**: slope angle (why 30–45°), aspect, elevation bands, convexities, terrain traps,
+   runout and alpha angles, ATES terrain ratings (simple / challenging / complex).
+3. **Snow science**: snowpack metamorphism (rounding vs. faceting), temperature gradients,
+   surface hoar, depth hoar, crusts, wind slabs, how weak layers persist.
+4. **Avalanche problems**: the nine problem types in the Conceptual Model of Avalanche Hazard
+   (Statham et al., 2018), and the likelihood × size behind each one.
+5. **The danger scale**: the North American Public Avalanche Danger Scale, and how to read a
+   UAC forecast and danger rose.
+6. **Weather**: loading rates, wind transport, rapid warming, rain on snow.
+7. **Observations and tests**: red flags (cracking, collapsing, recent slides), snowpits,
+   Extended Column Test, Compression Test, Propagation Saw Test, what results mean and don't.
+8. **Decision-making and human factors**: heuristic traps (McCammon's FACETS), group
+   communication, Munter's reduction method and 3×3, Avaluator-style checklists, turnaround times.
+9. **Companion rescue**: beacon search phases, probing, strategic shoveling, time-to-survival curves.
+10. **Ski mountaineering skills**: skinning technique, kick turns, booting, crampons and axe,
+    navigation, fitness and physiology (altitude, energy, cold).
+11. **Formal training path**: AIARE 1 → Avalanche Rescue → AIARE 2 / Pro 1; mentorship; logging
+    your own observations.
+
+### F. Safety: what's realistic
+
+Honest limits first:
+- **A web app can't reliably run in the background on an iPhone.** With the screen off, iOS
+  pauses it, so it can't continuously track you or detect an accident on its own.
+- **Much of the Wasatch backcountry has no cell signal.** Anything that relies on your phone
+  sending a message at the moment of an accident will often fail.
+- **No app should call search and rescue automatically.** False alarms put rescuers at risk.
+  Rescue in Salt Lake, Summit and Utah counties is dispatched through 911 (county sheriff SAR).
+
+So the design is layered:
+
+1. **Trip plan + overdue alert (core feature).** Before you leave: route, party, car, gear,
+   return time. A server holds it. If you don't check in by your return time plus a grace period,
+   your contacts get an alert with your plan, last known location and instructions (call 911,
+   ask for county SAR). This works even if your phone is dead or out of signal, because the
+   *server* sends it.
+2. **Live location share when you have signal.** Periodic location pings while the app is open,
+   plus a private link for your contacts.
+3. **Satellite SOS on a dedicated device.** For real emergencies: Garmin inReach (SOS + MapShare
+   live tracking), an iPhone 14 or newer (Emergency SOS via satellite), or a PLB. The app links
+   to your MapShare page rather than reinventing it.
+4. **Always:** beacon, shovel, probe, a partner, and someone at home who knows your plan.
+
+Server for F (and Strava sync): a small free-tier service (e.g. Cloudflare Workers + scheduled
+triggers + a small database) that sends email, and SMS if you're OK paying a few cents per text.
