@@ -7,7 +7,7 @@
 import { addProtocol } from 'maplibre-gl'
 
 import {
-  DEM_MAX_ZOOM, TILE, kernelStep, loadDem, pixelSize, slopeAspectAt,
+  DEM_MAX_ZOOM, TILE, kernelStep, loadDem, pixelSize, sampleAt, slopeAspectAt,
 } from './dem'
 
 export { DEM_URL, DEM_MAX_ZOOM, demTileUrl, loadDem, slopeAspectAt } from './dem'
@@ -66,8 +66,9 @@ async function renderTile(mode: Mode, z: number, x: number, y: number, signal: A
     const sr = Math.floor(offY + r / scale)
     const cell = pixelSize(sz, sy * TILE + sr)
     for (let c = 0; c < TILE; c++) {
-      const sc = Math.floor(offX + c / scale)
-      const { slope, aspect } = slopeAspectAt(dem, sc, sr, cell, kernelStep(sz))
+      const { slope, aspect } = scale === 1
+        ? slopeAspectAt(dem, c, r, cell, kernelStep(sz))
+        : sampleAt(dem, offX + (c + 0.5) / scale, offY + (r + 0.5) / scale, cell, kernelStep(sz))
       const o = (r * TILE + c) * 4
       if (mode === 'slope') {
         const col = slopeColor(slope)
@@ -111,12 +112,14 @@ async function renderMatch(f: TerrainFilter, z: number, x: number, y: number, si
     const sr = Math.floor(offY + r / scale)
     const cell = pixelSize(sz, sy * TILE + sr)
     for (let c = 0; c < TILE; c++) {
-      const sc = Math.floor(offX + c / scale)
-      const eleFt = dem[sr * TILE + sc] * 3.28084
+      const s = scale === 1
+        ? { ...slopeAspectAt(dem, c, r, cell, kernelStep(sz)), elev: dem[r * TILE + c] }
+        : sampleAt(dem, offX + (c + 0.5) / scale, offY + (r + 0.5) / scale, cell, kernelStep(sz))
+      const eleFt = s.elev * 3.28084
       let bandOk = false
       ELEVATION_BANDS.forEach((b, i) => { if (f.bands & (1 << i) && eleFt >= b.min && eleFt < b.max) bandOk = true })
       if (!bandOk) continue
-      const { slope, aspect } = slopeAspectAt(dem, sc, sr, cell, kernelStep(sz))
+      const { slope, aspect } = s
       if (slope < f.minSlope || slope >= f.maxSlope) continue
       const ai = ASPECTS.indexOf(aspectName(aspect))
       if (!(f.aspects & (1 << ai))) continue

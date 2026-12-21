@@ -43,6 +43,9 @@ export const BASEMAPS: Basemap[] = [
   },
 ]
 
+/** Shading layers are drawn smoothly (interpolated) up to this zoom, past the DEM's own max. */
+const SHADE_MAX_ZOOM = 17
+
 export function buildStyle(): StyleSpecification {
   const sources: StyleSpecification['sources'] = {}
   for (const b of BASEMAPS) {
@@ -64,10 +67,10 @@ export function buildStyle(): StyleSpecification {
   }
   sources['dem'] = dem
   sources['dem-terrain'] = { ...dem } // separate source for 3D terrain (recommended by MapLibre)
-  sources['slope'] = { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 256, maxzoom: DEM_MAX_ZOOM }
-  sources['exposure'] = { type: 'raster', tiles: exposureTiles(DEFAULT_RUNOUT.alpha), tileSize: 256, minzoom: 11, maxzoom: 16 }
-  sources['match'] = { type: 'raster', tiles: filterTiles(DEFAULT_FILTER), tileSize: 256, maxzoom: DEM_MAX_ZOOM }
-  sources['aspect'] = { type: 'raster', tiles: ['aspect://{z}/{x}/{y}'], tileSize: 256, maxzoom: DEM_MAX_ZOOM }
+  sources['slope'] = { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 256, maxzoom: SHADE_MAX_ZOOM }
+  sources['exposure'] = { type: 'raster', tiles: exposureTiles(DEFAULT_RUNOUT.alpha), tileSize: 256, minzoom: 11, maxzoom: SHADE_MAX_ZOOM }
+  sources['match'] = { type: 'raster', tiles: filterTiles(DEFAULT_FILTER), tileSize: 256, maxzoom: SHADE_MAX_ZOOM }
+  sources['aspect'] = { type: 'raster', tiles: ['aspect://{z}/{x}/{y}'], tileSize: 256, maxzoom: SHADE_MAX_ZOOM }
 
   sources['resorts'] = resortSource
   return {

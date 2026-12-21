@@ -76,3 +76,33 @@ export function slopeAspectAt(dem: Elevation, c: number, r: number, cellSize: nu
   return { slope, aspect }
 }
 
+
+/**
+ * Slope, aspect and elevation at a fractional pixel position (pixel centres at .5),
+ * blending the gradients of the 4 surrounding pixels. Used when zoomed in past the
+ * DEM's own resolution so shading is smooth instead of blocky.
+ */
+export function sampleAt(dem: Elevation, fx: number, fy: number, cellSize: number, step = 1): SlopeAspect & { elev: number } {
+  const x = fx - 0.5, y = fy - 0.5
+  const c0 = Math.floor(x), r0 = Math.floor(y), wx = x - c0, wy = y - r0
+  let gx = 0, gy = 0, el = 0
+  for (let k = 0; k < 4; k++) {
+    const c = Math.min(TILE - 1, Math.max(0, c0 + (k & 1))), r = Math.min(TILE - 1, Math.max(0, r0 + (k >> 1)))
+    const w = (k & 1 ? wx : 1 - wx) * (k >> 1 ? wy : 1 - wy)
+    const [dx, dy] = gradientAt(dem, c, r, cellSize, step)
+    gx += w * dx; gy += w * dy; el += w * dem[r * TILE + c]
+  }
+  const slope = (Math.atan(Math.hypot(gx, gy)) * 180) / Math.PI
+  let aspect = (Math.atan2(-gx, gy) * 180) / Math.PI
+  if (aspect < 0) aspect += 360
+  return { slope, aspect, elev: el }
+}
+
+function gradientAt(dem: Elevation, c: number, r: number, cellSize: number, k: number): [number, number] {
+  const at = (cc: number, rr: number) =>
+    dem[Math.min(TILE - 1, Math.max(0, rr)) * TILE + Math.min(TILE - 1, Math.max(0, cc))]
+  const a = at(c - k, r - k), b = at(c, r - k), cc = at(c + k, r - k)
+  const d = at(c - k, r), f = at(c + k, r)
+  const g = at(c - k, r + k), h = at(c, r + k), i = at(c + k, r + k)
+  return [(cc + 2 * f + i - (a + 2 * d + g)) / (8 * cellSize * k), (g + 2 * h + i - (a + 2 * b + cc)) / (8 * cellSize * k)]
+}

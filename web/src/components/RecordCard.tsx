@@ -56,7 +56,7 @@ export function RecordCard({ map, alpha, trip, onFinished }: {
     const last = rec.points.at(-1)
     if (!last || Date.now() - lastQuery.current < 10_000) return
     lastQuery.current = Date.now()
-    Promise.all([queryPoint(last.lng, last.lat), exposureAt(alpha, last.lng, last.lat).catch(() => null)])
+    Promise.all([queryPoint(last.lng, last.lat), exposureAt(alpha, last.lng, last.lat, true).catch(() => null)])
       .then(([q, cls]) => setHere({ slope: q.slope, aspect: q.aspect, cls: cls as ExposureClass | null }))
       .catch(() => setHere(null))
   }, [map, rec, nPts, alpha])

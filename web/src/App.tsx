@@ -162,7 +162,7 @@ export default function App() {
         .slice(0, 3).map((f) => resortFeatureHTML(f.properties)).join('')
       popup.setLngLat(e.lngLat).setHTML('<div class="pt">Reading terrain…</div>').addTo(map)
       try {
-        const [p, cls] = await Promise.all([queryPoint(lng, lat), exposureAt(runoutRef.current, lng, lat).catch(() => null)])
+        const [p, cls] = await Promise.all([queryPoint(lng, lat), exposureAt(runoutRef.current, lng, lat, map.getZoom() >= 14).catch(() => null)])
         popup.setHTML(
           `<div class="pt">${resortHTML}<b>${Math.round(p.elevationM * M_TO_FT).toLocaleString()} ft</b>
            <div>Slope <b>${p.slope.toFixed(0)}°</b> · Aspect <b>${aspectName(p.aspect)}</b> (${p.aspect.toFixed(0)}°)</div>

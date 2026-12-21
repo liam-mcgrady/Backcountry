@@ -56,8 +56,9 @@ export function registerExposureProtocol() {
   })
 }
 
-export function exposureAt(alpha: number, lng: number, lat: number) {
-  return call<ExposureClass>({ kind: 'point', alpha, lng, lat })
+/** `fine` uses the ~7 m close-up analysis (matches the map when zoomed in past 14). */
+export function exposureAt(alpha: number, lng: number, lat: number, fine = false) {
+  return call<ExposureClass>({ kind: 'point', alpha, lng, lat, fine })
 }
 
 /** Exposure class for many points at once (e.g. a recorded tour). */

@@ -19,28 +19,34 @@ import { TILE, loadDem, pixelSize } from './dem'
 import { autoRoute, type AutoRouteRequest } from './autoroute'
 
 const ANALYSIS_ZOOM = 13 // ~14 m cells; a 3x3 tile window gives ~3.7 km of margin
+// Close-up analysis: ~7 m cells (about the resolution of the USGS source data here).
+// A 5x5 tile window keeps ~4.9 km of margin so long paths from distant ridges still reach.
+const FINE_ZOOM = 14
+const RADIUS: Record<number, number> = { 14: 2 } // tiles each side of centre; default 1
 
 // Coarser grids smooth out steep pitches, so the start-zone threshold drops with
 // resolution to keep "30 degrees and up" roughly honest.
-const START_THRESHOLD: Record<number, number> = { 13: 30, 12: 27, 11: 25 }
-// A start zone needs at least this many steep neighbours (of 8). This drops isolated
-// steep cells like road cuts and creek banks that can't produce a real slide.
+const START_THRESHOLD: Record<number, number> = { 14: 30, 13: 30, 12: 27, 11: 25 }
+// A start zone needs enough steep ground around it. This drops isolated steep cells like
+// road cuts and creek banks that can't produce a real slide.
+//   z ≤ 13: at least 3 of the 8 neighbours steep.
+//   z 14:   at least 40% of a 5x5 (~36 m) box steep.
 const MIN_STEEP_NEIGHBOURS = 3
 
-const W = TILE * 3
-
-async function mosaic(z: number, x: number, y: number) {
+async function mosaic(z: number, x: number, y: number, R: number) {
+  const W = TILE * (2 * R + 1)
   const elev = new Float32Array(W * W).fill(NaN)
   const n = 2 ** z
+  const offs = Array.from({ length: 2 * R + 1 }, (_, i) => i - R)
   await Promise.all(
-    [-1, 0, 1].flatMap((dy) =>
-      [-1, 0, 1].map(async (dx) => {
+    offs.flatMap((dy) =>
+      offs.map(async (dx) => {
         const tx = (x + dx + n) % n, ty = y + dy
         if (ty < 0 || ty >= n) return
         try {
           const t = await loadDem(z, tx, ty)
           for (let r = 0; r < TILE; r++) {
-            elev.set(t.subarray(r * TILE, (r + 1) * TILE), ((dy + 1) * TILE + r) * W + (dx + 1) * TILE)
+            elev.set(t.subarray(r * TILE, (r + 1) * TILE), ((dy + R) * TILE + r) * W + (dx + R) * TILE)
           }
         } catch {
           // Missing tile (e.g. offline at the edge of a downloaded zone): leave as NaN.
@@ -51,17 +57,22 @@ async function mosaic(z: number, x: number, y: number) {
   return elev
 }
 
-async function analyse(alpha: number, z: number, x: number, y: number): Promise<Uint8Array> {
+/** Classes for tile (z, x, y) with a 1-cell border: (TILE+2)² values. */
+async function analyse(alpha: number, z: number, x: number, y: number): Promise<Analysis> {
+  const R = RADIUS[z] ?? 1
+  const W = TILE * (2 * R + 1)
   const TAN_ALPHA = Math.tan((alpha * Math.PI) / 180)
-  const elev = await mosaic(z, x, y)
+  const elev = await mosaic(z, x, y, R)
+  if (z >= FINE_ZOOM) smooth(elev, W) // removes resampling texture from the ~10 m source data
   const thr = START_THRESHOLD[z] ?? 28
   const tanThr = Math.tan((thr * Math.PI) / 180)
   const N = W * W
   const cellRow = new Float32Array(W)
-  for (let r = 0; r < W; r++) cellRow[r] = pixelSize(z, (y - 1) * TILE + r)
+  for (let r = 0; r < W; r++) cellRow[r] = pixelSize(z, (y - R) * TILE + r)
 
-  // Start zones (Horn slope, 1-cell kernel).
+  // Steep cells (Horn slope, 1-cell kernel). `grad` is kept for smooth close-up drawing.
   const steep = new Uint8Array(N)
+  const gradF = new Float32Array(N)
   for (let r = 1; r < W - 1; r++) {
     const cs = cellRow[r]
     for (let c = 1; c < W - 1; c++) {
@@ -72,27 +83,51 @@ async function analyse(alpha: number, z: number, x: number, y: number): Promise<
       const dzdx = (cc + 2 * f + ii - (a + 2 * d + g)) / (8 * cs)
       const dzdy = (g + 2 * h + ii - (a + 2 * b + cc)) / (8 * cs)
       const grad = Math.hypot(dzdx, dzdy)
+      gradF[i] = grad
       if (grad >= tanThr) steep[i] = 1 // NaN neighbours make grad NaN, which fails the test
     }
   }
   const start = new Uint8Array(N)
-  for (let r = 1; r < W - 1; r++) {
-    for (let c = 1; c < W - 1; c++) {
-      const i = r * W + c
-      if (!steep[i]) continue
-      const nb = steep[i - W - 1] + steep[i - W] + steep[i - W + 1] + steep[i - 1] + steep[i + 1] +
-        steep[i + W - 1] + steep[i + W] + steep[i + W + 1]
-      if (nb >= MIN_STEEP_NEIGHBOURS) start[i] = 1
+  if (z >= FINE_ZOOM) {
+    // Box count via a summed-area table.
+    const K = 2, need = Math.ceil(0.4 * (2 * K + 1) ** 2)
+    const sat = new Int32Array((W + 1) * (W + 1))
+    for (let r = 0; r < W; r++) {
+      let row = 0
+      for (let c = 0; c < W; c++) {
+        row += steep[r * W + c]
+        sat[(r + 1) * (W + 1) + c + 1] = sat[r * (W + 1) + c + 1] + row
+      }
+    }
+    for (let r = K; r < W - K; r++) {
+      for (let c = K; c < W - K; c++) {
+        const i = r * W + c
+        if (!steep[i]) continue
+        const r0 = r - K, r1 = r + K + 1, c0 = c - K, c1 = c + K + 1
+        const n = sat[r1 * (W + 1) + c1] - sat[r0 * (W + 1) + c1] - sat[r1 * (W + 1) + c0] + sat[r0 * (W + 1) + c0]
+        if (n >= need) start[i] = 1
+      }
+    }
+  } else {
+    for (let r = 1; r < W - 1; r++) {
+      for (let c = 1; c < W - 1; c++) {
+        const i = r * W + c
+        if (!steep[i]) continue
+        const nb = steep[i - W - 1] + steep[i - W] + steep[i - W + 1] + steep[i - 1] + steep[i + 1] +
+          steep[i + W - 1] + steep[i + W] + steep[i + W + 1]
+        if (nb >= MIN_STEEP_NEIGHBOURS) start[i] = 1
+      }
     }
   }
 
   // Sort valid cells by elevation, highest first. Pack quantised elevation and index
   // into one float64 so the native numeric sort does the work.
+  const IDX = 2097152 // 2^21 > 1280²
   let count = 0
   const keys = new Float64Array(N)
   for (let i = 0; i < N; i++) {
     const e = elev[i]
-    if (e === e) keys[count++] = Math.round((10000 - e) * 64) * 1048576 + i
+    if (e === e) keys[count++] = Math.round((10000 - e) * 64) * IDX + i
   }
   const order = keys.subarray(0, count).sort()
 
@@ -102,7 +137,7 @@ async function analyse(alpha: number, z: number, x: number, y: number): Promise<
   const RING_C = [0, 1, 1, 1, 0, -1, -1, -1]
   const RING_DIAG = [0, 1, 0, 1, 0, 1, 0, 1]
   for (let k = 0; k < count; k++) {
-    const i = order[k] % 1048576
+    const i = order[k] % IDX
     const zi = elev[i]
     if (start[i] && energy[i] < zi) energy[i] = zi
     const e = energy[i]
@@ -131,28 +166,63 @@ async function analyse(alpha: number, z: number, x: number, y: number): Promise<
     }
   }
 
-  // Classify the centre tile.
-  const out = new Uint8Array(TILE * TILE)
-  for (let r = 0; r < TILE; r++) {
-    for (let c = 0; c < TILE; c++) {
-      const i = (r + TILE) * W + (c + TILE)
-      out[r * TILE + c] = start[i] ? 2 : energy[i] >= elev[i] ? 1 : 0
+  // Classify the centre tile plus a 1-cell border (for smooth rendering across tile edges),
+  // and keep two continuous fields so close-up rendering can draw smooth contours:
+  //   t = how far past the start-zone steepness (tan) a cell is, forced negative where the
+  //       cell fails the start-zone area test;  m = slide energy height above the ground (m).
+  const P = TILE + 2
+  const cls = new Uint8Array(P * P)
+  const t = new Int16Array(P * P)
+  const m = new Int16Array(P * P)
+  for (let r = 0; r < P; r++) {
+    for (let c = 0; c < P; c++) {
+      const i = (r - 1 + R * TILE) * W + (c - 1 + R * TILE)
+      const o = r * P + c
+      cls[o] = start[i] ? 2 : energy[i] >= elev[i] ? 1 : 0
+      const tv = start[i] ? Math.max(gradF[i] - tanThr, 0.002) : Math.min(gradF[i] - tanThr, -0.002)
+      t[o] = Math.max(-30000, Math.min(30000, Math.round((tv === tv ? tv : -1) * 10000)))
+      const mv = energy[i] - elev[i]
+      m[o] = mv === mv ? Math.max(-3000, Math.min(3000, Math.round(mv * 10))) : -3000
     }
   }
-  return out
+  return { cls, t, m }
 }
 
-const cache = new Map<string, Promise<Uint8Array>>()
-function classes(alpha: number, z: number, x: number, y: number) {
+/** 3x3 binomial blur, in place (edges and NaN cells left as they are). */
+function smooth(a: Float32Array, W: number) {
+  const src = a.slice()
+  for (let r = 1; r < W - 1; r++) {
+    for (let c = 1; c < W - 1; c++) {
+      const i = r * W + c
+      const v = (4 * src[i] + 2 * (src[i - 1] + src[i + 1] + src[i - W] + src[i + W]) +
+        src[i - W - 1] + src[i - W + 1] + src[i + W - 1] + src[i + W + 1]) / 16
+      if (v === v) a[i] = v
+    }
+  }
+}
+
+type Analysis = { cls: Uint8Array; t: Int16Array; m: Int16Array }
+
+const cache = new Map<string, Promise<Analysis>>()
+/** Padded analysis ((TILE+2)²) for an analysis tile. */
+function padded(alpha: number, z: number, x: number, y: number) {
   const key = `${alpha}/${z}/${x}/${y}`
   let p = cache.get(key)
   if (!p) {
     p = analyse(alpha, z, x, y)
     p.catch(() => cache.delete(key))
     cache.set(key, p)
-    if (cache.size > 96) cache.delete(cache.keys().next().value as string)
+    if (cache.size > 64) cache.delete(cache.keys().next().value as string)
   }
   return p
+}
+
+/** Classes for the tile itself (TILE²), as used by smart routing. */
+async function classes(alpha: number, z: number, x: number, y: number) {
+  const p = (await padded(alpha, z, x, y)).cls
+  const out = new Uint8Array(TILE * TILE)
+  for (let r = 0; r < TILE; r++) out.set(p.subarray((r + 1) * (TILE + 2) + 1, (r + 1) * (TILE + 2) + 1 + TILE), r * TILE)
+  return out
 }
 
 const TERRAIN: [number, number, number, number] = [214, 25, 40, 235]
@@ -160,19 +230,35 @@ const EXPOSED_A: [number, number, number, number] = [255, 140, 0, 225]
 const EXPOSED_B: [number, number, number, number] = [255, 140, 0, 70]
 
 async function renderTile(alpha: number, z: number, x: number, y: number) {
-  const az = Math.min(z, ANALYSIS_ZOOM)
+  const az = z >= FINE_ZOOM ? FINE_ZOOM : Math.min(z, ANALYSIS_ZOOM)
   const dz = z - az
   const ax = x >> dz, ay = y >> dz
-  const cls = await classes(alpha, az, ax, ay)
+  const { cls, t: tf, m: mf } = await padded(alpha, az, ax, ay)
+  const P = TILE + 2
   const scale = 1 << dz
   const offX = (x - (ax << dz)) * (TILE / scale)
   const offY = (y - (ay << dz)) * (TILE / scale)
   const img = new ImageData(TILE, TILE)
   const d = img.data
   for (let r = 0; r < TILE; r++) {
-    const sr = Math.floor(offY + r / scale)
+    // Pixel centre in analysis-cell coordinates (+1 for the border), for bilinear blending.
+    const fy = offY + (r + 0.5) / scale - 0.5 + 1
+    const r0 = Math.floor(fy), wy = fy - r0
     for (let c = 0; c < TILE; c++) {
-      const k = cls[sr * TILE + Math.floor(offX + c / scale)]
+      let k: number
+      if (scale === 1) {
+        k = cls[(r + 1) * P + c + 1]
+      } else {
+        // Interpolate the continuous fields and draw where they cross zero: boundaries
+        // follow the terrain as smooth contours instead of square cells.
+        const fx = offX + (c + 0.5) / scale - 0.5 + 1
+        const c0 = Math.floor(fx), wx = fx - c0
+        const i = r0 * P + c0
+        const w00 = (1 - wx) * (1 - wy), w01 = wx * (1 - wy), w10 = (1 - wx) * wy, w11 = wx * wy
+        const tv = w00 * tf[i] + w01 * tf[i + 1] + w10 * tf[i + P] + w11 * tf[i + P + 1]
+        const mv = w00 * mf[i] + w01 * mf[i + 1] + w10 * mf[i + P] + w11 * mf[i + P + 1]
+        k = tv > 0 ? 2 : mv >= 0 ? 1 : 0
+      }
       if (!k) continue
       // Diagonal stripes make "exposed" unmistakable next to solid "terrain".
       // Stripe phase uses global pixel coords so stripes line up across tile edges.
@@ -186,20 +272,20 @@ async function renderTile(alpha: number, z: number, x: number, y: number) {
   return canvas.transferToImageBitmap()
 }
 
-async function classAt(alpha: number, lng: number, lat: number) {
-  const z = ANALYSIS_ZOOM
+async function classAt(alpha: number, lng: number, lat: number, fine = false) {
+  const z = fine ? FINE_ZOOM : ANALYSIS_ZOOM
   const n = 2 ** z
   const gx = ((lng + 180) / 360) * n * TILE
   const lr = (lat * Math.PI) / 180
   const gy = ((1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2) * n * TILE
   const tx = Math.floor(gx / TILE), ty = Math.floor(gy / TILE)
-  const cls = await classes(alpha, z, tx, ty)
-  return cls[Math.floor(gy - ty * TILE) * TILE + Math.floor(gx - tx * TILE)]
+  const { cls } = await padded(alpha, z, tx, ty)
+  return cls[(Math.floor(gy - ty * TILE) + 1) * (TILE + 2) + Math.floor(gx - tx * TILE) + 1]
 }
 
 export type ExposureRequest =
   | { id: number; kind: 'tile'; alpha: number; z: number; x: number; y: number }
-  | { id: number; kind: 'point'; alpha: number; lng: number; lat: number }
+  | { id: number; kind: 'point'; alpha: number; lng: number; lat: number; fine?: boolean }
   | { id: number; kind: 'points'; alpha: number; coords: Float64Array } // [lng0, lat0, lng1, lat1, ...]
   | ({ id: number; kind: 'route' } & AutoRouteRequest)
 
@@ -218,7 +304,7 @@ self.onmessage = async (ev: MessageEvent<ExposureRequest>) => {
       }
       self.postMessage({ id: m.id, cls: out })
     } else {
-      self.postMessage({ id: m.id, cls: await classAt(m.alpha, m.lng, m.lat) })
+      self.postMessage({ id: m.id, cls: await classAt(m.alpha, m.lng, m.lat, m.fine) })
     }
   } catch (err) {
     self.postMessage({ id: m.id, error: String(err) })
