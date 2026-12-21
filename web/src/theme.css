@@ -356,3 +356,23 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .compass-tune button { border: 1px solid var(--chrome-line); background: transparent; color: var(--chrome-ink); border-radius: 10px; padding: 6px 12px; font-weight: 700; }
 .compass-tune b { min-width: 40px; text-align: center; font-size: 15px; }
 @media (min-width: 768px) { .compass-tune { bottom: 24px; left: calc(50% + var(--rail-w) / 2); } }
+
+/* Ski it from here */
+.popup-act.ski { background: #7c3aed; margin-top: 6px; }
+.skicard { max-height: 44vh; overflow: auto; }
+.ski-name em { font-style: normal; font-weight: 500; color: var(--muted); }
+@media (min-width: 768px) { .skicard { left: calc(var(--rail-w) + 12px); right: auto; width: 400px; bottom: 16px; } }
+.icon-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; width: 34px; height: 34px; display: grid; place-items: center; color: var(--ink); }
+.ski-fall { display: flex; gap: 8px; font-size: 13.5px; line-height: 1.4; }
+.swatch.fall { flex: none; width: 18px; height: 4px; margin-top: 8px; background: repeating-linear-gradient(90deg, #7c3aed 0 5px, transparent 5px 8px); }
+.ski-list { display: flex; flex-direction: column; gap: 4px; }
+.ski-item { display: flex; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 7px 10px; color: var(--ink); }
+.ski-item.on { border-color: #16a34a; box-shadow: 0 0 0 2px rgba(22,163,74,.25); }
+.ski-name { display: flex; flex-direction: column; min-width: 0; }
+.ski-name b { font-size: 14px; }
+.ski-name small { color: var(--muted); font-size: 12px; }
+.chip { flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+.tiny { font-size: 11px; margin: 0; }

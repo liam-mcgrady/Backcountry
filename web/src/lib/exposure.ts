@@ -4,6 +4,7 @@
 import { addProtocol } from 'maplibre-gl'
 import ExposureWorker from './exposure.worker.ts?worker'
 import type { AutoRouteRequest, AutoRouteResult } from './autoroute'
+import type { DescentRequest, DescentResult } from './descent'
 
 export const EXPOSURE_MIN_ZOOM = 11
 export const EXPOSURE_CLASSES = [
@@ -79,4 +80,9 @@ export function exposureText(c: ExposureClass) {
 /** Smart route between two points that avoids avalanche terrain (see autoroute.ts). */
 export function findRoute(req: AutoRouteRequest) {
   return call<AutoRouteResult>({ kind: 'route', ...req })
+}
+
+/** Fall line and reachable lifts/exits from a point (see descent.ts). */
+export function skiFrom(req: DescentRequest) {
+  return call<DescentResult>({ kind: 'descent', ...req })
 }

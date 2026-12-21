@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap, MapMouseEvent, RasterTileSource } from 'maplibre-gl'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -28,6 +28,8 @@ import { RecordCard } from './components/RecordCard'
 import { getRecording, subscribe as subscribeRecorder } from './lib/recorder'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
+import { SkiFrom } from './components/SkiFrom'
+import type { DescentTarget } from './lib/descent'
 import { HeadingCone, getCompassOffset, setCompassOffset } from './lib/heading'
 import { RESORT_LAYERS, resortFeatureHTML } from './lib/resorts'
 import { addNotesLayer, loadNotes, setNotesData, type FieldNote } from './lib/notes'
@@ -78,6 +80,9 @@ export default function App() {
   const tripStore = useActiveTrip()
   const [notes, setNotes] = useState<FieldNote[]>([])
   const [openNoteId, setOpenNoteId] = useState<string | null>(null)
+  const [skiAt, setSkiAt] = useState<[number, number] | null>(null)
+  const parking = useMemo<DescentTarget[]>(() => notes.filter((n) => n.kind === 'parking' && n.lat != null)
+    .map((n) => ({ name: n.title || 'Parking', kind: 'parking', lng: n.lng!, lat: n.lat! })), [notes])
   const [noteAt, setNoteAt] = useState<{ lng: number; lat: number; n: number } | null>(null)
   const panelRef = useRef<(p: Panel) => void>(() => {})
   panelRef.current = (p: Panel) => setPanel(p)
@@ -134,6 +139,13 @@ export default function App() {
       popup.getElement()?.addEventListener('click', (ev) => {
         const li = (ev.target as HTMLElement).closest('[data-av]') as HTMLElement | null
         if (li) showRecord(li.dataset.av!)
+        const ski = (ev.target as HTMLElement).closest('[data-ski]') as HTMLElement | null
+        if (ski) {
+          const [x, y] = ski.dataset.ski!.split(',').map(Number)
+          popup.remove()
+          panelRef.current('none')
+          setSkiAt([x, y])
+        }
         const wp = (ev.target as HTMLElement).closest('[data-wp]') as HTMLElement | null
         if (wp) {
           const [x, y] = wp.dataset.wp!.split(',').map(Number)
@@ -180,7 +192,8 @@ export default function App() {
            ${avRef.current?.records.length ? nearbyHTML(nearby(avRef.current.records, lat, lng, NEARBY_MI * 1609.34), NEARBY_MI) : ''}
            <div class="muted">${lat.toFixed(5)}, ${lng.toFixed(5)}</div>
            <div class="popup-acts"><button class="popup-act" data-route="${lng},${lat}">Plan a route from here</button>
-           <button class="popup-act ghost" data-wp="${lng},${lat}">Save waypoint</button></div></div>`,
+           <button class="popup-act ghost" data-wp="${lng},${lat}">Save waypoint</button></div>
+           <button class="popup-act ski" data-ski="${lng},${lat}">⛷ Ski it from here: where does it go?</button></div>`,
         )
       } catch {
         popup.setHTML('<div class="pt">No terrain data here (offline and not downloaded?)</div>')
@@ -360,6 +373,9 @@ export default function App() {
         )}
       </div>
 
+      {skiAt && !fly && mapRef.current && (
+        <SkiFrom map={mapRef.current} at={skiAt} alpha={runout} parking={parking} onClose={() => setSkiAt(null)} />
+      )}
       {fly && mapRef.current && (
         <FlyThrough map={mapRef.current} samples={fly.samples} name={fly.name} onClose={() => setFly(null)}
           ensure3d={() => { if (!terrain3d) toggle3d(true) }} />

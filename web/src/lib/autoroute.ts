@@ -23,7 +23,7 @@ export type AutoRouteResult = { path: [number, number][]; cellsTerrain: number; 
 
 const MAX_CELLS = 900 * 900
 
-function toGlobal(z: number, lng: number, lat: number) {
+export function toGlobal(z: number, lng: number, lat: number) {
   const n = 2 ** z * TILE
   const lr = (lat * Math.PI) / 180
   return {
@@ -31,14 +31,14 @@ function toGlobal(z: number, lng: number, lat: number) {
     gy: ((1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2) * n,
   }
 }
-function toLngLat(z: number, gx: number, gy: number): [number, number] {
+export function toLngLat(z: number, gx: number, gy: number): [number, number] {
   const n = 2 ** z * TILE
   const lng = (gx / n) * 360 - 180
   const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * gy) / n))) * 180) / Math.PI
   return [lng, lat]
 }
 
-class Heap {
+export class Heap {
   ids: number[] = []
   pri: number[] = []
   push(id: number, p: number) {
@@ -73,7 +73,7 @@ class Heap {
 }
 
 /** Douglas–Peucker in grid units. */
-function simplify(pts: [number, number][], tol: number): [number, number][] {
+export function simplify(pts: [number, number][], tol: number): [number, number][] {
   if (pts.length < 3) return pts
   const keep = new Uint8Array(pts.length)
   keep[0] = keep[pts.length - 1] = 1

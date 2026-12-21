@@ -24,6 +24,9 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
   lift or run for its name and type. Labels work offline. Refresh with `python3 scripts/fetch-resorts.py`.
 - **Which way you're facing**: a heading cone on your location dot from the phone's compass (GPS
   direction of travel as a fallback), and a compass button that turns the map with your phone.
+- **Ski it from here**: tap a spot (or use GPS) to see the fall line and where it ends, where the glide
+  runs out, and which lift bases or saved trailheads you can get back to: all downhill, a short
+  skate/hike, or a real climb, with the runs it follows, avalanche terrain crossed and out-of-bounds warnings.
 - **Tap anywhere** for elevation, slope, aspect, exposure and nearby avalanches; start a route there.
 - **Radar & forecast precipitation**: the last hour of NEXRAD radar, then the HRRR model's
   forecast radar for the next ~16 hours, with play/scrub.
