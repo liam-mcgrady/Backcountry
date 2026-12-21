@@ -1,0 +1,290 @@
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import * as maplibregl from 'maplibre-gl'
+import type { Map as MlMap } from 'maplibre-gl'
+import { Download, Pencil, Play, Plus, Route as RouteIcon, Trash2, Undo2, Upload } from 'lucide-react'
+import { Sheet } from './Sheet'
+import { RouteProfile, sampleReadout } from './RouteProfile'
+import { dbAll, dbDelete, dbPut } from '../lib/db'
+import {
+  DEFAULT_CLIMB_RATE, DEFAULT_DESCENT_RATE, analyseRoute, hm, routeGPX, routeLength, waypointsFromGPX,
+  type LngLat, type PlannedRoute, type RouteAnalysis, type RouteSample,
+} from '../lib/route'
+import { setRouteCursor, setRouteLine } from '../lib/routeLayer'
+import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
+import { ASPECTS } from '../lib/terrain'
+import { downloadFile } from '../lib/trip'
+import type { Tour } from '../lib/tour'
+
+const FT = 3.28084
+const MI = 1609.34
+type Mode = 'list' | 'draw' | 'detail'
+
+export type MapClick = (ll: LngLat) => boolean
+
+function newRoute(): PlannedRoute {
+  const now = new Date().toISOString()
+  const d = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return { id: crypto.randomUUID(), name: `Route ${d}`, createdAt: now, updatedAt: now, waypoints: [] }
+}
+
+/** Your own Munter pace from imported/recorded tours, if there are any. */
+function usePace() {
+  const [pace, setPace] = useState<{ up: number; down: number; n: number } | null>(null)
+  useEffect(() => {
+    dbAll<Tour>('tours').then((tours) => {
+      const ups = tours.map((t) => t.analysis?.climbMunterRate).filter((x): x is number => !!x && x > 1 && x < 15)
+      const downs = tours.map((t) => t.analysis?.descentMunterRate).filter((x): x is number => !!x && x > 2 && x < 60)
+      if (ups.length) {
+        const avg = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length
+        setPace({ up: avg(ups), down: downs.length ? avg(downs) : DEFAULT_DESCENT_RATE, n: ups.length })
+      }
+    }).catch(() => {})
+  }, [])
+  return pace
+}
+
+export function Planner({ map, active, alpha, clickRef, onClose, onFly }: {
+  map: MlMap
+  active: boolean
+  alpha: number
+  clickRef: MutableRefObject<MapClick | null>
+  onClose: () => void
+  onFly: (samples: RouteSample[], name: string) => void
+}) {
+  const [routes, setRoutes] = useState<PlannedRoute[]>([])
+  const [mode, setMode] = useState<Mode>('list')
+  const [route, setRoute] = useState<PlannedRoute | null>(null)
+  const [analysis, setAnalysis] = useState<RouteAnalysis | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [cursor, setCursor] = useState<number | null>(null)
+  const [msg, setMsg] = useState('')
+  const markers = useRef<maplibregl.Marker[]>([])
+  const fileRef = useRef<HTMLInputElement>(null)
+  const pace = usePace()
+  const climbRate = pace?.up ?? DEFAULT_CLIMB_RATE
+  const descentRate = pace?.down ?? DEFAULT_DESCENT_RATE
+
+  useEffect(() => {
+    dbAll<PlannedRoute>('routes').then((r) => setRoutes(r.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))))
+  }, [])
+
+  const wps = useMemo(() => route?.waypoints ?? [], [route])
+
+  // Map taps add points while drawing.
+  useEffect(() => {
+    clickRef.current = active && mode === 'draw'
+      ? (ll) => { setRoute((r) => (r ? { ...r, waypoints: [...r.waypoints, ll] } : r)); return true }
+      : null
+    return () => { clickRef.current = null }
+  }, [active, mode, clickRef])
+
+  // Draggable points while drawing: drag to move, tap to delete.
+  useEffect(() => {
+    markers.current.forEach((m) => m.remove())
+    markers.current = []
+    if (mode !== 'draw' || !active) return
+    wps.forEach((p, i) => {
+      const el = document.createElement('div')
+      el.className = `wp-marker ${i === 0 ? 'start' : i === wps.length - 1 ? 'end' : ''}`
+      const m = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(p).addTo(map)
+      let dragged = false
+      m.on('dragstart', () => { dragged = true })
+      m.on('dragend', () => {
+        const ll = m.getLngLat()
+        setRoute((r) => r && { ...r, waypoints: r.waypoints.map((q, k) => (k === i ? [ll.lng, ll.lat] as LngLat : q)) })
+        setTimeout(() => { dragged = false }, 0)
+      })
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        if (dragged) return
+        setRoute((r) => r && { ...r, waypoints: r.waypoints.filter((_, k) => k !== i) })
+      })
+      markers.current.push(m)
+    })
+    return () => { markers.current.forEach((m) => m.remove()); markers.current = [] }
+  }, [map, wps, mode, active])
+
+  // Draw the line now; analyse terrain shortly after the last change.
+  useEffect(() => {
+    if (!route) { setRouteLine(map, []); setAnalysis(null); return }
+    setRouteLine(map, route.waypoints, null)
+    if (route.waypoints.length < 2) { setAnalysis(null); return }
+    let alive = true
+    setBusy(true)
+    const t = setTimeout(async () => {
+      try {
+        const a = await analyseRoute(route.waypoints, alpha, climbRate, descentRate)
+        if (!alive) return
+        setAnalysis(a)
+        setRouteLine(map, route.waypoints, a.samples)
+      } finally {
+        if (alive) setBusy(false)
+      }
+    }, mode === 'draw' ? 350 : 0)
+    return () => { alive = false; clearTimeout(t) }
+  }, [map, route, alpha, climbRate, descentRate, mode])
+
+  useEffect(() => {
+    setRouteCursor(map, cursor != null && analysis ? analysis.samples[cursor] ?? null : null)
+  }, [map, cursor, analysis])
+
+  const fit = (w: LngLat[]) => {
+    if (w.length < 2) return
+    const xs = w.map((p) => p[0]), ys = w.map((p) => p[1])
+    const wide = window.matchMedia('(min-width: 768px)').matches
+    map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], {
+      padding: wide ? { top: 60, bottom: 60, left: 500, right: 60 } : { top: 80, bottom: 420, left: 40, right: 40 }, maxZoom: 15,
+    })
+  }
+
+  const save = async (r: PlannedRoute) => {
+    const v = { ...r, updatedAt: new Date().toISOString() }
+    await dbPut('routes', v)
+    setRoutes((all) => [v, ...all.filter((x) => x.id !== v.id)])
+    setRoute(v)
+    return v
+  }
+
+  const openRoute = (r: PlannedRoute) => {
+    setRoute(r); setMode('detail'); setCursor(null); fit(r.waypoints)
+  }
+
+  const importGPX = async (f: File) => {
+    try {
+      const { name, waypoints } = waypointsFromGPX(await f.text())
+      if (waypoints.length < 2) throw new Error('no route or track points in this file')
+      const r = await save({ ...newRoute(), name, waypoints })
+      openRoute(r)
+    } catch (e) {
+      setMsg(`Couldn't import ${f.name}: ${(e as Error).message}`)
+    }
+  }
+
+  // When the Plan tab closes, stop drawing but keep the selected route on the map.
+  useEffect(() => { if (!active && mode === 'draw') setMode(route && route.waypoints.length > 1 ? 'detail' : 'list') }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!active) return null
+  const a = analysis
+  const dist = a?.distanceM ?? routeLength(wps)
+
+  if (mode === 'draw') {
+    return (
+      <div className="bottomstack plan">
+        <div className="reccard plancard">
+          <div className="rec-head">
+            <span><RouteIcon size={16} /> {route?.name}</span>
+            {busy && <span className="gps">analysing…</span>}
+          </div>
+          <div className="rec-grid">
+            <div><b>{(dist / MI).toFixed(2)}</b><span>miles</span></div>
+            <div><b>{a ? `${Math.round(a.ascentM * FT).toLocaleString()}′` : '–'}</b><span>climb</span></div>
+            <div><b>{a ? hm(a.hours) : '–'}</b><span>est. time</span></div>
+            <div><b>{a?.maxSlope != null ? `${a.maxSlope.toFixed(0)}°` : '–'}</b><span>steepest</span></div>
+            <div><b>{a ? (a.avalancheM / MI).toFixed(2) : '–'}</b><span className="red">mi in av. terrain</span></div>
+            <div><b>{a ? (a.exposedM / MI).toFixed(2) : '–'}</b><span className="orange">mi below it</span></div>
+          </div>
+          <p className="muted small">
+            {wps.length === 0 ? 'Tap the map at your start point.' : 'Tap to add points. Drag a point to move it, tap it to delete.'}
+          </p>
+          <div className="rec-actions">
+            <button onClick={() => setRoute((r) => r && { ...r, waypoints: r.waypoints.slice(0, -1) })} disabled={!wps.length}><Undo2 size={15} /> Undo</button>
+            <button onClick={() => setRoute((r) => r && { ...r, waypoints: [] })} disabled={!wps.length}>Clear</button>
+            <button className="primary" disabled={wps.length < 2} onClick={async () => { await save(route!); setMode('detail') }}>Done</button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (mode === 'detail' && route) {
+    const clear = a ? Math.max(0, a.distanceM - a.avalancheM - a.exposedM) : 0
+    const maxAsp = a ? Math.max(1, ...Object.values(a.steepAspects)) : 1
+    return (
+      <Sheet title="Route" onClose={onClose}>
+        <button className="link" onClick={() => { setMode('list'); setRoute(null); setCursor(null) }}>← All routes</button>
+        <input className="title-input" value={route.name} aria-label="Route name"
+          onChange={(e) => setRoute({ ...route, name: e.target.value })} onBlur={() => save(route)} />
+        {!a && <p className="muted">{busy ? 'Reading the terrain along your route…' : 'Draw at least two points.'}</p>}
+        {a && (
+          <>
+            <div className="stats">
+              <div><b>{(a.distanceM / MI).toFixed(1)} mi</b><span>distance</span></div>
+              <div><b>{Math.round(a.ascentM * FT).toLocaleString()}′</b><span>climb</span></div>
+              <div><b>{Math.round(a.descentM * FT).toLocaleString()}′</b><span>descent</span></div>
+              <div><b>{hm(a.hours)}</b><span>est. moving time</span></div>
+              <div><b>{a.maxEleM != null ? Math.round(a.maxEleM * FT).toLocaleString() + '′' : '–'}</b><span>high point</span></div>
+              <div><b>{a.maxSlope != null ? `${a.maxSlope.toFixed(0)}°` : '–'}</b><span>steepest ground</span></div>
+            </div>
+            <RouteProfile samples={a.samples} cursor={cursor} onCursor={setCursor} />
+            <p className="muted small readout">{cursor != null ? sampleReadout(a.samples[cursor]) : 'Drag across the profile to follow the route on the map. Colour = slope angle of the ground.'}</p>
+            <h3>Avalanche exposure along the route</h3>
+            <div className="expbar">
+              <div style={{ flex: a.avalancheM, background: EXPOSURE_LINE_COLORS[2] }} />
+              <div style={{ flex: a.exposedM, background: EXPOSURE_LINE_COLORS[1] }} />
+              <div style={{ flex: clear, background: EXPOSURE_LINE_COLORS[0] }} />
+            </div>
+            <p className="muted">
+              <b>{(a.avalancheM / MI).toFixed(2)} mi</b> in avalanche terrain · <b>{(a.exposedM / MI).toFixed(2)} mi</b> below it · {(clear / MI).toFixed(2)} mi clear
+              {a.avalancheM + a.exposedM === 0 ? '. This line stays out of and out from under avalanche terrain at the current runout setting.' : '.'}
+            </p>
+            {Object.keys(a.steepAspects).length > 0 && (
+              <>
+                <h3>Slopes 30°+ on the route, by aspect</h3>
+                <div className="aspects">
+                  {ASPECTS.map((k) => (
+                    <div key={k}>
+                      <div className="bar"><i style={{ height: `${((a.steepAspects[k] ?? 0) / maxAsp) * 100}%` }} /></div>
+                      {k}
+                    </div>
+                  ))}
+                </div>
+                <p className="muted small">Compare with today's avalanche forecast rose: are the problem aspects on your line?</p>
+              </>
+            )}
+            <p className="muted small">
+              Time uses the Munter method (1 unit = 1 km or 100 m of climbing) at {climbRate.toFixed(1)} units/h up and {descentRate.toFixed(0)} down
+              {pace ? `: your average from ${pace.n} tour${pace.n > 1 ? 's' : ''}.` : ', typical touring pace. Import or record tours to use your own.'}
+              {' '}Add breaks and transitions. The line is straight between your points, so the real path will be a bit longer.
+            </p>
+          </>
+        )}
+        <div className="stack">
+          {a && <button className="primary" onClick={() => onFly(a.samples, route.name)}><Play size={16} /> Fly through in 3D</button>}
+          <div className="row">
+            <button onClick={() => { setMode('draw'); setCursor(null) }}><Pencil size={15} /> Edit</button>
+            <button onClick={() => downloadFile(new File([routeGPX(route, a)], `${route.name.replace(/[^\w-]+/g, '_')}.gpx`, { type: 'application/gpx+xml' }))}><Download size={15} /> GPX</button>
+            <button className="danger" onClick={async () => {
+              if (!confirm(`Delete "${route.name}"?`)) return
+              await dbDelete('routes', route.id)
+              setRoutes((all) => all.filter((x) => x.id !== route.id))
+              setRoute(null); setMode('list')
+            }}><Trash2 size={15} /> Delete</button>
+          </div>
+        </div>
+      </Sheet>
+    )
+  }
+
+  return (
+    <Sheet title="Plan a route" onClose={onClose}>
+      <input ref={fileRef} type="file" accept=".gpx,application/gpx+xml" hidden
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) importGPX(f); e.target.value = '' }} />
+      <div className="stack">
+        <button className="primary" onClick={() => { setRoute(newRoute()); setMode('draw'); setAnalysis(null) }}><Plus size={16} /> New route</button>
+        <button onClick={() => fileRef.current?.click()}><Upload size={15} /> Import a GPX route</button>
+      </div>
+      {msg && <p className="err">{msg}</p>}
+      <p className="muted small">
+        Tap points on the map to sketch a line. You'll get distance, climb, a time estimate, the slope under every step, and
+        how much of the line is in or below avalanche terrain. Then fly through it in 3D.
+      </p>
+      {routes.length > 0 && <h3>Saved routes</h3>}
+      {routes.map((r) => (
+        <button key={r.id} className="tour-item" onClick={() => openRoute(r)}>
+          <b>{r.name}</b>
+          <span className="muted">{(routeLength(r.waypoints) / MI).toFixed(1)} mi · {r.waypoints.length} points · {new Date(r.updatedAt).toLocaleDateString()}</span>
+        </button>
+      ))}
+    </Sheet>
+  )
+}

@@ -1,15 +1,15 @@
-// Tiny IndexedDB wrapper: everything (tours, notes, photos) stays on the phone.
+// Tiny IndexedDB wrapper: everything (tours, routes, notes, photos) stays on the phone.
 
 const DB_NAME = 'backcountry'
-const VERSION = 1
-export type StoreName = 'tours' | 'notes' | 'photos'
+const VERSION = 2
+export type StoreName = 'tours' | 'notes' | 'photos' | 'routes'
 
 let dbp: Promise<IDBDatabase> | null = null
 function db() {
   dbp ??= new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, VERSION)
     req.onupgradeneeded = () => {
-      for (const s of ['tours', 'notes', 'photos']) {
+      for (const s of ['tours', 'notes', 'photos', 'routes']) {
         if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s, { keyPath: 'id' })
       }
     }

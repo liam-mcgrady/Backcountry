@@ -6,7 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './App.css'
 import './theme.css'
 import {
-  CloudSnow, Download, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
+  CloudSnow, Download, Route as RouteIcon, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
 } from 'lucide-react'
 import { BASEMAPS, buildStyle } from './lib/layers'
 import { Sheet } from './components/Sheet'
@@ -16,6 +16,10 @@ import { NotesPanel } from './components/NotesPanel'
 import { LearnPanel } from './components/LearnPanel'
 import { WeatherPanel } from './components/WeatherPanel'
 import { PrecipBar } from './components/PrecipBar'
+import { Planner, type MapClick } from './components/Planner'
+import { FlyThrough } from './components/FlyThrough'
+import { addRouteLayer } from './lib/routeLayer'
+import type { RouteSample } from './lib/route'
 import { RecordCard } from './components/RecordCard'
 import { getRecording, subscribe as subscribeRecorder } from './lib/recorder'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
@@ -29,7 +33,7 @@ import {
 } from './lib/avalanches'
 import { ZONES, clearOffline, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
-type Panel = 'none' | 'layers' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
+type Panel = 'none' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
 const M_TO_FT = 3.28084
 const NEARBY_MI = 0.5
 
@@ -40,6 +44,8 @@ export default function App() {
   const mapEl = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MlMap | null>(null)
   const geoRef = useRef<maplibregl.GeolocateControl | null>(null)
+  const mapClickRef = useRef<MapClick | null>(null)
+  const [fly, setFly] = useState<{ samples: RouteSample[]; name: string } | null>(null)
   const [panel, setPanel] = useState<Panel>('none')
   const [basemap, setBasemap] = useState(BASEMAPS[0].id)
   const [slopeOn, setSlopeOn] = useState(true)
@@ -83,6 +89,7 @@ export default function App() {
       addAvalancheLayer(map)
       addTourLayer(map)
       addLiveLayer(map)
+      addRouteLayer(map)
       addNotesLayer(map)
       setMapReady(true)
     })
@@ -110,6 +117,7 @@ export default function App() {
     })
     map.on('click', async (e: MapMouseEvent) => {
       const { lng, lat } = e.lngLat
+      if (mapClickRef.current?.([lng, lat])) return // route drawing
       const hit = map.getLayer('avalanches') && map.getLayoutProperty('avalanches', 'visibility') !== 'none'
         ? map.queryRenderedFeatures(e.point, { layers: ['avalanches'] })[0] : undefined
       if (hit) return showRecord(String(hit.properties.id))
@@ -219,7 +227,7 @@ export default function App() {
       <nav className="nav">
         <div className="nav-brand"><Mountain size={24} strokeWidth={2.4} /><span>Backcountry</span></div>
         {([
-          ['layers', LayersIcon, 'Map'], ['weather', CloudSnow, 'Weather'], ['tours', Footprints, 'Tours'],
+          ['layers', LayersIcon, 'Map'], ['plan', RouteIcon, 'Plan'], ['weather', CloudSnow, 'Weather'], ['tours', Footprints, 'Tours'],
           ['notes', NotebookPen, 'Notes'], ['learn', GraduationCap, 'Learn'], ['safety', ShieldPlus, 'Safety'],
         ] as [Panel, LucideIcon, string][]).map(([id, Icon, label]) => (
           <button key={id} className={`${panel === id ? 'on' : ''} ${id === 'safety' ? 'safety' : ''}`} onClick={() => toggle(id)}>
@@ -291,6 +299,17 @@ export default function App() {
         )}
       </div>
 
+      {fly && mapRef.current && (
+        <FlyThrough map={mapRef.current} samples={fly.samples} name={fly.name} onClose={() => setFly(null)}
+          ensure3d={() => { if (!terrain3d) toggle3d(true) }} />
+      )}
+
+      {mapReady && mapRef.current && (
+        <Planner map={mapRef.current} active={panel === 'plan'} alpha={runout} clickRef={mapClickRef}
+          onClose={() => setPanel('none')}
+          onFly={(samples, name) => { setPanel('none'); setFly({ samples, name }) }} />
+      )}
+
       {panel === 'weather' && (
         <WeatherPanel onClose={() => setPanel('none')} precipOn={precipOn}
           onTogglePrecip={() => { setPrecipOn(!precipOn); if (!precipOn) setPanel('none') }}
@@ -301,6 +320,7 @@ export default function App() {
 
       {panel === 'tours' && (
         <ToursPanel alpha={runout} notes={notes} openId={tourOpenId}
+          onFly={(samples, name) => { setPanel('none'); setFly({ samples, name }) }}
           onRecordStart={() => { setPanel('none'); geoRef.current?.trigger() }}
           onClose={() => { setPanel('none'); setTourOpenId(null) }}
           onShow={(t) => mapRef.current && showTour(mapRef.current, t)} />

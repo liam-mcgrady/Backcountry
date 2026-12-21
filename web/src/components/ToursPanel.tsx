@@ -9,12 +9,15 @@ import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import type { FieldNote } from '../lib/notes'
 import { RecordStart } from './RecordCard'
 import { getRecording } from '../lib/recorder'
+import { tourSamples } from './FlyThrough'
+import type { RouteSample } from '../lib/route'
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
-export function ToursPanel({ onClose, onShow, alpha, notes, openId, onRecordStart }: {
+export function ToursPanel({ onClose, onShow, alpha, notes, openId, onRecordStart, onFly }: {
   onClose: () => void
+  onFly: (samples: RouteSample[], name: string) => void
   openId?: string | null
   onRecordStart: () => void
   onShow: (t: Tour | null) => void
@@ -80,6 +83,9 @@ export function ToursPanel({ onClose, onShow, alpha, notes, openId, onRecordStar
       <Sheet title={sel.name} onClose={() => { setSel(null); onShow(null); onClose() }}>
         <button className="link" onClick={() => { setSel(null); onShow(null) }}>← All tours</button>
         <p className="muted">{fmtDate(a.startT)} · {fmtTime(a.startT)}–{fmtTime(a.endT)}{sel.sport ? ` · ${sel.sport}` : ''}</p>
+        <div className="stack">
+          <button className="primary" onClick={() => onFly(tourSamples(sel.points, a.exposure), sel.name)}>▶ Fly through in 3D</button>
+        </div>
         <div className="stats">
           <div><b>{ft(a.ascentM).toLocaleString()}′</b><span>climbed</span></div>
           <div><b>{mi(a.distanceM).toFixed(1)} mi</b><span>distance</span></div>
