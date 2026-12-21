@@ -1,0 +1,104 @@
+/* Design system v3 ("trail"): light, outdoorsy and calm. White floating chrome over the
+   map, a forest-green accent, pill shapes, bold headings and roomy card lists.
+   Loaded after theme.css and overrides it. */
+
+:root {
+  --ink: #1c2b1e;
+  --ink-2: #3d4b3f;
+  --muted: #6b766c;
+  --line: #e4e8e1;
+  --surface: #ffffff;
+  --surface-2: #f4f6f1;
+  --accent: #2f6b2b;
+  --accent-2: #24561f;
+  --accent-soft: #e8f1e4;
+  --ok: #2f7d32;
+  --ok-soft: #e8f4e5;
+  --chrome: rgba(255, 255, 255, 0.97);
+  --chrome-line: rgba(28, 43, 30, 0.10);
+  --chrome-ink: #1c2b1e;
+  --chrome-muted: #6b766c;
+  --radius: 16px;
+  --shadow: 0 4px 18px rgba(28, 43, 30, 0.14), 0 1px 3px rgba(28, 43, 30, 0.10);
+  --nav-h: 64px;
+}
+
+body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif; }
+
+/* Floating chrome: white pills with soft shadows */
+.glass, .topbar .brand, .topbar select, .maplibregl-ctrl-group, .legend:not(.inline) {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.topbar .brand { border-radius: 999px; padding: 9px 14px 9px 12px; font-weight: 800; letter-spacing: -0.02em; }
+.topbar .brand svg { color: var(--accent); }
+.topbar select {
+  border-radius: 999px; padding-left: 16px; font-weight: 600; color: var(--ink);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b766c' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+.sos-btn { border-radius: 999px; }
+.legend:not(.inline) { border-radius: 14px; color: var(--ink); }
+.legend i { box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+
+.maplibregl-ctrl-group { border-radius: 999px !important; border: none; }
+.maplibregl-ctrl-group button + button { border-top: 1px solid var(--line) !important; }
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: none; }
+.maplibregl-ctrl-group button:hover { background-color: var(--surface-2) !important; }
+.maplibregl-ctrl-geolocate-active .maplibregl-ctrl-icon, .maplibregl-ctrl-geolocate-background .maplibregl-ctrl-icon { filter: none; }
+
+.fab { border-radius: 999px; border: none; color: var(--ink); }
+.fab.on { background: var(--accent); color: #fff; }
+.view3d { border-radius: 18px; border: none; color: var(--muted); }
+.view3d button { color: var(--ink); }
+.view3d button.on { background: var(--accent-soft); color: var(--accent); }
+.compass-tune { border: none; }
+.compass-tune button { border-color: var(--line); color: var(--ink); }
+
+/* Bottom tab bar: white, green active tab */
+.nav {
+  background: #fff; color: var(--muted); box-shadow: 0 -1px 0 var(--line), 0 -6px 20px rgba(28,43,30,.06);
+  -webkit-backdrop-filter: none; backdrop-filter: none; border-top: none;
+}
+.nav button { color: var(--muted); font-weight: 600; font-size: 11px; }
+.nav button.on { color: var(--accent); background: transparent; }
+.nav button.on svg { color: var(--accent); }
+.nav button.on::after { content: ""; position: absolute; top: 0; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
+.nav button { position: relative; }
+.nav button.safety, .nav button.safety.on svg { color: #c2410c; }
+
+/* Sheets: roomy, bold titles, card lists */
+.sheet { border-radius: 24px 24px 0 0; padding-left: 18px; padding-right: 18px; box-shadow: 0 -10px 30px rgba(28,43,30,.16); }
+.sheet::before { background: #d5dbd2; }
+.sheet-head h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+.sheet h3 { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; color: var(--ink); text-transform: none; margin-top: 14px; }
+.close { border-radius: 999px; background: var(--surface-2); }
+.sheet label { font-weight: 500; }
+
+/* Buttons: green primary pills, quiet secondary pills */
+.primary, button.primary, .btn.primary { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; border-radius: 999px !important; font-weight: 700; }
+.seg button, .zones button, .row button { border-radius: 999px; background: #fff; border-color: var(--line); }
+.seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.link { color: var(--accent); }
+.sheet input:not([type=checkbox]):not([type=range]), .sheet select, .sheet textarea { border-radius: 12px; border-color: var(--line); }
+.sheet input[type=checkbox], .sheet input[type=range] { accent-color: var(--accent); }
+
+/* List items as cards */
+.tour-item, .ski-item, .plancard, .flycard {
+  border-radius: 18px;
+}
+.tour-item { border: 1px solid var(--line); background: #fff; box-shadow: 0 1px 2px rgba(28,43,30,.05); }
+.tour-item b .dot { margin-right: 8px; }
+.ski-item.on { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(47,107,43,.22); }
+.flycard { background: #fff; }
+
+/* Desktop rail: white */
+@media (min-width: 768px) {
+  .nav { box-shadow: 1px 0 0 var(--line), 6px 0 20px rgba(28,43,30,.05); }
+  .nav button.on { background: var(--accent-soft); }
+  .nav button.on::after { display: none; }
+  .nav-brand { color: var(--ink) !important; }
+  .nav-brand svg { color: var(--accent) !important; }
+}
+
+/* Welcome */
+.welcome { background: radial-gradient(120% 80% at 50% 0%, rgba(47,107,43,.70), rgba(20,35,22,.90)); }
+.welcome-icon { background: linear-gradient(135deg, #24561f, #3f8a37); }
