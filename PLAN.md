@@ -115,6 +115,9 @@ the home screen, and can cache maps offline. A native app can come later if need
 - [x] Avalanche terrain vs. exposure layer (see below)
 - [~] Avalanche history: map layer, record popups and "avalanches near here" are built;
       waiting on a Utah Avalanche Center API token to load real records
+- [x] Safety check-in v1 (no server): trip plan, gear check, contacts, share plan, calendar
+      overdue reminder on the contact's phone, active-trip banner, out-safe / location / late texts,
+      phone + watch safety setup checklist
 - [ ] Phase 2: route drawing
 - [ ] Phase 3: conditions
 - [ ] Phase 4: smart planner
@@ -211,3 +214,14 @@ So the design is layered:
 
 Server for F (and Strava sync): a small free-tier service (e.g. Cloudflare Workers + scheduled
 triggers + a small database) that sends email, and SMS if you're OK paying a few cents per text.
+
+### Decisions (Dec 21, 2026)
+
+- **Safety v1 runs with no server.** The overdue alarm is a calendar event on the contact's
+  phone. A server for automatic alerts and live location can come later.
+- **Devices:** iPhone 14+ (satellite SOS, Find My via satellite, Messages via satellite),
+  Garmin Venu X1 (no built-in satellite or LTE; incident detection and LiveTrack go through the
+  phone, so they only work with signal), avalanche beacon.
+- **Activity data:** record on the Garmin watch (best battery, heart rate, barometric altitude)
+  and import its FIT file after the tour; the phone records only while the app is open.
+  Carv sensors have no public data access that we know of.

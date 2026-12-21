@@ -5,6 +5,8 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './App.css'
 import { BASEMAPS, buildStyle } from './lib/layers'
+import { Sheet } from './components/Sheet'
+import { SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel'
 import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, queryPoint, registerTerrainProtocols } from './lib/terrain'
 import { DEFAULT_RUNOUT, EXPOSURE_CLASSES, EXPOSURE_MIN_ZOOM, RUNOUT_PRESETS, exposureAt, exposureTiles, exposureText, registerExposureProtocol } from './lib/exposure'
 import {
@@ -13,7 +15,7 @@ import {
 } from './lib/avalanches'
 import { ZONES, clearOffline, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
-type Panel = 'none' | 'layers' | 'offline'
+type Panel = 'none' | 'layers' | 'offline' | 'safety'
 const M_TO_FT = 3.28084
 const NEARBY_MI = 0.5
 
@@ -36,6 +38,7 @@ export default function App() {
   const [terrain3d, setTerrain3d] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
   const [mapReady, setMapReady] = useState(false)
+  const tripStore = useActiveTrip()
   const [avOn, setAvOn] = useState(true)
   const [avData, setAvData] = useState<AvalancheData | null>(null)
   const avRef = useRef<AvalancheData | null>(null)
@@ -147,12 +150,14 @@ export default function App() {
         </select>
         {!online && <span className="badge">Offline</span>}
       </div>
+      {tripStore.active && <TripBanner trip={tripStore.active} onOpen={() => setPanel('safety')} />}
 
       {exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
 
       <div className="fabs">
         <button onClick={() => setPanel(panel === 'layers' ? 'none' : 'layers')}>Layers</button>
         <button onClick={() => setPanel(panel === 'offline' ? 'none' : 'offline')}>Offline</button>
+        <button className="safety" onClick={() => setPanel(panel === 'safety' ? 'none' : 'safety')}>Safety</button>
       </div>
 
       {panel === 'layers' && (
@@ -199,6 +204,8 @@ export default function App() {
           <p className="muted">Tap anywhere on the map for elevation, slope and aspect.</p>
         </Sheet>
       )}
+
+      {panel === 'safety' && <SafetyPanel store={tripStore} onClose={() => setPanel('none')} />}
 
       {panel === 'offline' && (
         <OfflinePanel
@@ -261,18 +268,6 @@ function AspectLegend({ inline }: { inline?: boolean }) {
       {ASPECTS.map((a) => (
         <div key={a}><i style={{ background: `rgb(${ASPECT_COLORS[a].join(',')})` }} />{a}</div>
       ))}
-    </div>
-  )
-}
-
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div className="sheet">
-      <div className="sheet-head">
-        <h2>{title}</h2>
-        <button className="close" onClick={onClose} aria-label="Close">✕</button>
-      </div>
-      {children}
     </div>
   )
 }

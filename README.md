@@ -18,6 +18,10 @@ See [PLAN.md](PLAN.md) for the full roadmap.
 - **Avalanche terrain vs. exposure**: solid red where you're *in* avalanche terrain, orange
   stripes where you're *below* it (in a possible runout), with Typical / Long / Extreme runout settings.
   Tapping a point tells you which one you're in.
+- **Safety check-in**: trip plan + gear check, send it to contacts, and send them a calendar
+  reminder that goes off at your overdue time (works even if you lose signal). During the trip:
+  turnaround countdown, "I'm out safe", text-my-location, call 911. Plus a setup checklist for
+  iPhone satellite SOS, Find My, Medical ID and Garmin incident detection.
 - **Avalanche history** layer (date, outcome, trigger, size, terrain, weak layer, conditions,
   and "avalanches near here" when you tap the map). Waiting on a UAC API token for real data.
 
