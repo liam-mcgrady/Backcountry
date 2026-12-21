@@ -30,6 +30,10 @@ See [PLAN.md](PLAN.md) for the full roadmap.
   sightings and weather. Stored on the phone, shareable as text, shown on the map.
 - **Learn**: an evidence-based curriculum with quizzes and field drills. "Before your first
   tour" (7 lessons, ~2 h) is complete; later tracks are outlines for now.
+- **Radar & forecast precipitation**: the last hour of NEXRAD radar, then the HRRR model's
+  forecast radar for the next ~16 hours, with play/scrub (Iowa Environmental Mesonet tiles)
+- **Weather**: NWS point forecast for the map centre or your GPS: forecast new snow (24/48/72 h),
+  periods with wind, gusts and snow level, and active NWS alerts. The last forecast stays viewable offline
 - **Avalanche history** layer (date, outcome, trigger, size, terrain, weak layer, conditions,
   and "avalanches near here" when you tap the map). Waiting on a UAC API token for real data.
 

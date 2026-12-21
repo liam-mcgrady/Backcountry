@@ -10,6 +10,8 @@ import { SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel
 import { ToursPanel } from './components/ToursPanel'
 import { NotesPanel } from './components/NotesPanel'
 import { LearnPanel } from './components/LearnPanel'
+import { WeatherPanel } from './components/WeatherPanel'
+import { PrecipBar } from './components/PrecipBar'
 import { addTourLayer, showTour } from './lib/tourLayer'
 import { addNotesLayer, loadNotes, setNotesData, type FieldNote } from './lib/notes'
 import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, queryPoint, registerTerrainProtocols } from './lib/terrain'
@@ -20,7 +22,7 @@ import {
 } from './lib/avalanches'
 import { ZONES, clearOffline, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
-type Panel = 'none' | 'layers' | 'offline' | 'safety' | 'tours' | 'notes' | 'learn'
+type Panel = 'none' | 'layers' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
 const M_TO_FT = 3.28084
 const NEARBY_MI = 0.5
 
@@ -41,6 +43,7 @@ export default function App() {
   runoutRef.current = runout
   const [hillshadeOn, setHillshadeOn] = useState(false)
   const [terrain3d, setTerrain3d] = useState(false)
+  const [precipOn, setPrecipOn] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
   const [mapReady, setMapReady] = useState(false)
   const tripStore = useActiveTrip()
@@ -179,7 +182,7 @@ export default function App() {
 
       <nav className="nav">
         {([
-          ['layers', '🗺', 'Layers'], ['offline', '⬇', 'Offline'], ['tours', '📈', 'Tours'],
+          ['layers', '🗺', 'Layers'], ['weather', '❄', 'Weather'], ['offline', '⬇', 'Offline'], ['tours', '📈', 'Tours'],
           ['notes', '✎', 'Notes'], ['learn', '🎓', 'Learn'], ['safety', '⛑', 'Safety'],
         ] as [Panel, string, string][]).map(([id, icon, label]) => (
           <button key={id} className={`${panel === id ? 'on' : ''} ${id === 'safety' ? 'safety' : ''}`} onClick={() => toggle(id)}>
@@ -218,6 +221,7 @@ export default function App() {
               <p className="muted">{RUNOUT_PRESETS.find((r) => r.alpha === runout)?.help}</p>
             </>
           )}
+          <label><input type="checkbox" checked={precipOn} onChange={(e) => setPrecipOn(e.target.checked)} /> Radar &amp; forecast precipitation</label>
           <label><input type="checkbox" checked={avOn} onChange={(e) => setAvOn(e.target.checked)} /> Avalanche history</label>
           {avOn && <AvalancheStatus data={avData} />}
           <label><input type="checkbox" checked={slopeOn} onChange={(e) => setSlopeOn(e.target.checked)} /> Slope angle</label>
@@ -231,6 +235,14 @@ export default function App() {
           {aspectOn && <AspectLegend inline />}
           <p className="muted">Tap anywhere on the map for elevation, slope and aspect.</p>
         </Sheet>
+      )}
+
+      {precipOn && mapReady && mapRef.current && <PrecipBar map={mapRef.current} onClose={() => setPrecipOn(false)} />}
+
+      {panel === 'weather' && (
+        <WeatherPanel onClose={() => setPanel('none')} precipOn={precipOn}
+          onTogglePrecip={() => { setPrecipOn(!precipOn); if (!precipOn) setPanel('none') }}
+          getMapCenter={() => { const c = mapRef.current!.getCenter(); return { lat: c.lat, lng: c.lng } }} />
       )}
 
       {panel === 'safety' && <SafetyPanel store={tripStore} onClose={() => setPanel('none')} />}

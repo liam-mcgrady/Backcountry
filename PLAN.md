@@ -123,7 +123,7 @@ the home screen, and can cache maps offline. A native app can come later if need
 - [x] Learn: "Before your first tour" track complete; snow science lesson 1; other tracks outlined
 - [ ] Learn: write the outlined lessons
 - [ ] Phase 2: route drawing
-- [ ] Phase 3: conditions
+- [ ] Phase 3: conditions (done: radar + HRRR forecast precipitation layer, NWS point forecast panel with snow totals and alerts; to do: SNOTEL, SNODAS, UAC danger)
 - [ ] Phase 4: smart planner
 - [ ] Phase 5: field polish
 
