@@ -19,6 +19,9 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
   elevation bands, to see which terrain matches today's avalanche forecast problem.
 - **Immersive 3D**: one-tap 3D with sky and haze, relief exaggeration (1×/1.4×/2×), satellite
   toggle; pinch, twist and two-finger tilt on touch; Shift/Option + scroll on a laptop.
+- **Ski resorts**: lifts and named runs (green/blue/black) plus boundaries for Park City (incl. Canyons),
+  Deer Valley, Snowbird, Alta, Brighton, Solitude and Utah Olympic Park, from OpenStreetMap. Tap a
+  lift or run for its name and type. Labels work offline. Refresh with `python3 scripts/fetch-resorts.py`.
 - **Tap anywhere** for elevation, slope, aspect, exposure and nearby avalanches; start a route there.
 - **Radar & forecast precipitation**: the last hour of NEXRAD radar, then the HRRR model's
   forecast radar for the next ~16 hours, with play/scrub.
@@ -64,7 +67,8 @@ position to ~1 km.
 
 ## Data sources
 
-USGS 3DEP elevation (AWS Terrain Tiles), USGS National Map base maps, OpenTopoMap, NWS
+USGS 3DEP elevation (AWS Terrain Tiles), OpenStreetMap ski data (© OpenStreetMap contributors,
+ODbL, via Overture Maps), USGS National Map base maps, OpenTopoMap, NWS
 (api.weather.gov), NEXRAD and HRRR via Iowa Environmental Mesonet. Slope, aspect, exposure,
 the terrain filter and smart routing are computed in the browser from the elevation data.
 

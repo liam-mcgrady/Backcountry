@@ -1,3 +1,4 @@
+import { GLYPHS, resortLayers, resortSource } from './resorts'
 import type { StyleSpecification } from 'maplibre-gl'
 import { DEM_URL, DEM_MAX_ZOOM } from './terrain'
 import { DEFAULT_RUNOUT, exposureTiles } from './exposure'
@@ -68,8 +69,10 @@ export function buildStyle(): StyleSpecification {
   sources['match'] = { type: 'raster', tiles: filterTiles(DEFAULT_FILTER), tileSize: 256, maxzoom: DEM_MAX_ZOOM }
   sources['aspect'] = { type: 'raster', tiles: ['aspect://{z}/{x}/{y}'], tileSize: 256, maxzoom: DEM_MAX_ZOOM }
 
+  sources['resorts'] = resortSource
   return {
     version: 8,
+    glyphs: GLYPHS,
     sources,
     // Sky and atmospheric haze, visible when the map is tilted in 3D.
     sky: {
@@ -99,6 +102,7 @@ export function buildStyle(): StyleSpecification {
       { id: 'exposure', type: 'raster', source: 'exposure', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.6, 'raster-resampling': 'nearest' } },
       { id: 'slope', type: 'raster', source: 'slope', layout: { visibility: 'visible' }, paint: { 'raster-opacity': 0.55, 'raster-resampling': 'nearest' } },
       { id: 'match', type: 'raster', source: 'match', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.8, 'raster-resampling': 'nearest' } },
+      ...resortLayers(true),
     ],
   }
 }

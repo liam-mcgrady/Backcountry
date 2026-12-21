@@ -28,6 +28,7 @@ import { RecordCard } from './components/RecordCard'
 import { getRecording, subscribe as subscribeRecorder } from './lib/recorder'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
+import { RESORT_LAYERS, resortFeatureHTML } from './lib/resorts'
 import { addNotesLayer, loadNotes, setNotesData, type FieldNote } from './lib/notes'
 import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, filterTiles, queryPoint, registerTerrainProtocols, type TerrainFilter } from './lib/terrain'
 import { DEFAULT_RUNOUT, EXPOSURE_CLASSES, EXPOSURE_MIN_ZOOM, RUNOUT_PRESETS, exposureAt, exposureTiles, exposureText, registerExposureProtocol } from './lib/exposure'
@@ -61,6 +62,7 @@ export default function App() {
   const runoutRef = useRef(runout)
   runoutRef.current = runout
   const [hillshadeOn, setHillshadeOn] = useState(false)
+  const [resortsOn, setResortsOn] = useState(true)
   const [terrain3d, setTerrain3d] = useState(false)
   const [exaggeration, setExaggeration] = useState(1.4)
   const [precipOn, setPrecipOn] = useState(false)
@@ -93,6 +95,7 @@ export default function App() {
       attributionControl: { compact: true },
     })
     mapRef.current = map
+    ;(window as unknown as { __map?: maplibregl.Map }).__map = map // handle for automated UI tests
     map.once('load', () => {
       addAvalancheLayer(map)
       addTourLayer(map)
@@ -149,11 +152,19 @@ export default function App() {
         setOpenNoteId(String(noteHit.properties.id))
         return panelRef.current('notes')
       }
+      const box: [[number, number], [number, number]] = [[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]]
+      const resortHits = map.getLayer('lift-line') && map.getLayoutProperty('lift-line', 'visibility') !== 'none'
+        ? map.queryRenderedFeatures(box, { layers: ['lift-line', 'run-line', 'run-area'] }) : []
+      const seen = new Set<string>()
+      const resortHTML = resortHits
+        .sort((a, b) => (a.layer.id === 'lift-line' ? -1 : 0) - (b.layer.id === 'lift-line' ? -1 : 0))
+        .filter((f) => { const k = `${f.properties.kind}${f.properties.name}`; if (seen.has(k)) return false; seen.add(k); return true })
+        .slice(0, 3).map((f) => resortFeatureHTML(f.properties)).join('')
       popup.setLngLat(e.lngLat).setHTML('<div class="pt">Reading terrain…</div>').addTo(map)
       try {
         const [p, cls] = await Promise.all([queryPoint(lng, lat), exposureAt(runoutRef.current, lng, lat).catch(() => null)])
         popup.setHTML(
-          `<div class="pt"><b>${Math.round(p.elevationM * M_TO_FT).toLocaleString()} ft</b>
+          `<div class="pt">${resortHTML}<b>${Math.round(p.elevationM * M_TO_FT).toLocaleString()} ft</b>
            <div>Slope <b>${p.slope.toFixed(0)}°</b> · Aspect <b>${aspectName(p.aspect)}</b> (${p.aspect.toFixed(0)}°)</div>
            ${cls === null ? '' : `<div>${exposureText(cls)}</div>`}
            ${avRef.current?.records.length ? nearbyHTML(nearby(avRef.current.records, lat, lng, NEARBY_MI * 1609.34), NEARBY_MI) : ''}
@@ -193,13 +204,14 @@ export default function App() {
       const tiles = exposureTiles(runout)
       if (src && src.tiles?.[0] !== tiles[0]) src.setTiles(tiles)
       map.setLayoutProperty('hillshade', 'visibility', hillshadeOn ? 'visible' : 'none')
+      for (const id of RESORT_LAYERS) map.setLayoutProperty(id, 'visibility', resortsOn ? 'visible' : 'none')
       map.setLayoutProperty('match', 'visibility', filterOn ? 'visible' : 'none')
       const ms = map.getSource('match') as RasterTileSource | undefined
       const mt = filterTiles(filter)
       if (ms && ms.tiles?.[0] !== mt[0]) ms.setTiles(mt)
       map.setTerrain(terrain3d ? { source: 'dem-terrain', exaggeration } : null)
     }
-  }, [mapReady, avOn, avData, basemap, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, terrain3d, exaggeration, filterOn, filter])
+  }, [mapReady, avOn, avData, basemap, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, resortsOn, terrain3d, exaggeration, filterOn, filter])
 
   useEffect(() => {
     if (mapReady && mapRef.current) setNotesData(mapRef.current, notes)
@@ -311,6 +323,8 @@ export default function App() {
           )}
           <label><input type="checkbox" checked={aspectOn} onChange={(e) => setAspectOn(e.target.checked)} /> Aspect</label>
           <label><input type="checkbox" checked={hillshadeOn} onChange={(e) => setHillshadeOn(e.target.checked)} /> Hillshade</label>
+          <label><input type="checkbox" checked={resortsOn} onChange={(e) => setResortsOn(e.target.checked)} /> Ski resorts: lifts &amp; runs</label>
+          {resortsOn && <p className="muted small"><span className="runkey"><i style={{ background: '#16a34a' }} />Easier <i style={{ background: '#2563eb' }} />Intermediate <i style={{ background: '#111827' }} />Advanced/expert <i className="lift" />Lift</span>Lift and run names appear as you zoom in. Resorts are closed to uphill travel on many days; check each resort's uphill policy.</p>}
           <label><input type="checkbox" checked={terrain3d} onChange={(e) => toggle3d(e.target.checked)} /> 3D terrain</label>
           {aspectOn && <AspectLegend inline />}
           <p className="muted">Tap anywhere on the map for elevation, slope and aspect.</p>

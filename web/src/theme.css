@@ -331,3 +331,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .tf-side { display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .tf-side button { padding: 8px; font-size: 12.5px; }
 .seg.small { align-items: center; }
+
+/* Resort lift/run hit in the tap popup */
+.resort-hit { padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.resort-hit b { display: flex; align-items: center; gap: 6px; }
+.resort-hit .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.runkey { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-bottom: 4px; }
+.runkey i { display: inline-block; width: 16px; height: 4px; border-radius: 2px; margin-right: -6px; }
+.runkey i.lift { background: repeating-linear-gradient(90deg, #b91c1c 0 6px, transparent 6px 8px); }
