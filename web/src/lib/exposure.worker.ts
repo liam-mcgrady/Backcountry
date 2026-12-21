@@ -16,6 +16,7 @@
 // trees, or historical path extents. It's a planning aid, not a hazard map.
 
 import { TILE, loadDem, pixelSize } from './dem'
+import { autoRoute, type AutoRouteRequest } from './autoroute'
 
 const ANALYSIS_ZOOM = 13 // ~14 m cells; a 3x3 tile window gives ~3.7 km of margin
 
@@ -200,6 +201,7 @@ export type ExposureRequest =
   | { id: number; kind: 'tile'; alpha: number; z: number; x: number; y: number }
   | { id: number; kind: 'point'; alpha: number; lng: number; lat: number }
   | { id: number; kind: 'points'; alpha: number; coords: Float64Array } // [lng0, lat0, lng1, lat1, ...]
+  | ({ id: number; kind: 'route' } & AutoRouteRequest)
 
 self.onmessage = async (ev: MessageEvent<ExposureRequest>) => {
   const m = ev.data
@@ -207,6 +209,8 @@ self.onmessage = async (ev: MessageEvent<ExposureRequest>) => {
     if (m.kind === 'tile') {
       const bitmap = await renderTile(m.alpha, m.z, m.x, m.y)
       ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id: m.id, bitmap }, [bitmap])
+    } else if (m.kind === 'route') {
+      self.postMessage({ id: m.id, result: await autoRoute(m, classes) })
     } else if (m.kind === 'points') {
       const out = new Uint8Array(m.coords.length / 2)
       for (let i = 0; i < out.length; i++) {

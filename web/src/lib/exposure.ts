@@ -3,6 +3,7 @@
 
 import { addProtocol } from 'maplibre-gl'
 import ExposureWorker from './exposure.worker.ts?worker'
+import type { AutoRouteRequest, AutoRouteResult } from './autoroute'
 
 export const EXPOSURE_MIN_ZOOM = 11
 export const EXPOSURE_CLASSES = [
@@ -35,7 +36,7 @@ function call<T>(msg: Record<string, unknown>): Promise<T> {
       if (!p) return
       pending.delete(id)
       if (error) p.reject(new Error(error))
-      else p.resolve('bitmap' in rest ? rest.bitmap : rest.cls)
+      else p.resolve('bitmap' in rest ? rest.bitmap : 'result' in rest ? rest.result : rest.cls)
     }
   }
   const id = nextId++
@@ -72,4 +73,9 @@ export function exposureText(c: ExposureClass) {
     : c === 1
       ? '<span class="tag orange">Exposed: below avalanche terrain</span>'
       : '<span class="tag green">Not in or below avalanche terrain</span>'
+}
+
+/** Smart route between two points that avoids avalanche terrain (see autoroute.ts). */
+export function findRoute(req: AutoRouteRequest) {
+  return call<AutoRouteResult>({ kind: 'route', ...req })
 }

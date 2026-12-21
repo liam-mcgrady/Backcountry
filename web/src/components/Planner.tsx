@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap } from 'maplibre-gl'
-import { Download, Pencil, Play, Plus, Route as RouteIcon, Trash2, Undo2, Upload } from 'lucide-react'
+import { Download, Pencil, Play, Plus, Route as RouteIcon, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
 import { Sheet } from './Sheet'
 import { RouteProfile, sampleReadout } from './RouteProfile'
 import { dbAll, dbDelete, dbPut } from '../lib/db'
@@ -10,6 +10,7 @@ import {
   type LngLat, type PlannedRoute, type RouteAnalysis, type RouteSample,
 } from '../lib/route'
 import { setRouteCursor, setRouteLine } from '../lib/routeLayer'
+import { findRoute } from '../lib/exposure'
 import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import { ASPECTS } from '../lib/terrain'
 import { downloadFile } from '../lib/trip'
@@ -59,6 +60,8 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly }: {
   const [cursor, setCursor] = useState<number | null>(null)
   const [msg, setMsg] = useState('')
   const markers = useRef<maplibregl.Marker[]>([])
+  const history = useRef<PlannedRoute[]>([])
+  const [routing, setRouting] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const pace = usePace()
   const climbRate = pace?.up ?? DEFAULT_CLIMB_RATE
@@ -69,40 +72,73 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly }: {
   }, [])
 
   const wps = useMemo(() => route?.waypoints ?? [], [route])
+  const smart = route?.via != null
+  const editPts = useMemo(() => (route?.via ?? route?.waypoints ?? []), [route])
+
+  /** Change the edited points (via points in smart mode), keeping undo history. */
+  const edit = (fn: (pts: LngLat[]) => LngLat[]) => setRoute((r) => {
+    if (!r) return r
+    history.current.push(r)
+    if (history.current.length > 50) history.current.shift()
+    return r.via ? { ...r, via: fn(r.via) } : { ...r, waypoints: fn(r.waypoints) }
+  })
+  const undo = () => { const prev = history.current.pop(); if (prev) setRoute(prev) }
+
+  // Smart mode: route between consecutive via points whenever they change.
+  const viaKey = route?.via ? JSON.stringify([route.via, route.avoid]) : ''
+  useEffect(() => {
+    if (!route?.via) return
+    const via = route.via
+    if (via.length < 2) { setRoute((r) => r && { ...r, waypoints: [...via] }); return }
+    let alive = true
+    setRouting('Finding a route…')
+    ;(async () => {
+      try {
+        const legs = await Promise.all(via.slice(1).map((p, i) => findRoute({ alpha, from: via[i], to: p, avoid: route.avoid ?? 1 })))
+        if (!alive) return
+        const path = legs.flatMap((l, i) => (i ? l.path.slice(1) : l.path))
+        setRoute((r) => r && r.via === via ? { ...r, waypoints: path } : r)
+        setRouting('')
+      } catch (e) {
+        if (alive) setRouting((e as Error).message)
+      }
+    })()
+    return () => { alive = false }
+  }, [viaKey, alpha]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Map taps add points while drawing.
   useEffect(() => {
     clickRef.current = active && mode === 'draw'
-      ? (ll) => { setRoute((r) => (r ? { ...r, waypoints: [...r.waypoints, ll] } : r)); return true }
+      ? (ll) => { edit((pts) => [...pts, ll]); return true }
       : null
     return () => { clickRef.current = null }
-  }, [active, mode, clickRef])
+  }, [active, mode, clickRef]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Draggable points while drawing: drag to move, tap to delete.
   useEffect(() => {
     markers.current.forEach((m) => m.remove())
     markers.current = []
     if (mode !== 'draw' || !active) return
-    wps.forEach((p, i) => {
+    editPts.forEach((p, i) => {
       const el = document.createElement('div')
-      el.className = `wp-marker ${i === 0 ? 'start' : i === wps.length - 1 ? 'end' : ''}`
+      el.className = `wp-marker ${i === 0 ? 'start' : i === editPts.length - 1 ? 'end' : ''}`
       const m = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(p).addTo(map)
       let dragged = false
       m.on('dragstart', () => { dragged = true })
       m.on('dragend', () => {
         const ll = m.getLngLat()
-        setRoute((r) => r && { ...r, waypoints: r.waypoints.map((q, k) => (k === i ? [ll.lng, ll.lat] as LngLat : q)) })
+        edit((pts) => pts.map((q, k) => (k === i ? [ll.lng, ll.lat] as LngLat : q)))
         setTimeout(() => { dragged = false }, 0)
       })
       el.addEventListener('click', (ev) => {
         ev.stopPropagation()
         if (dragged) return
-        setRoute((r) => r && { ...r, waypoints: r.waypoints.filter((_, k) => k !== i) })
+        edit((pts) => pts.filter((_, k) => k !== i))
       })
       markers.current.push(m)
     })
     return () => { markers.current.forEach((m) => m.remove()); markers.current = [] }
-  }, [map, wps, mode, active])
+  }, [map, editPts, mode, active]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Draw the line now; analyse terrain shortly after the last change.
   useEffect(() => {
@@ -183,13 +219,28 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly }: {
             <div><b>{a ? (a.avalancheM / MI).toFixed(2) : '–'}</b><span className="red">mi in av. terrain</span></div>
             <div><b>{a ? (a.exposedM / MI).toFixed(2) : '–'}</b><span className="orange">mi below it</span></div>
           </div>
+          <div className="seg small">
+            <button className={!smart ? 'on' : ''} onClick={() => setRoute((r) => r && { ...r, via: undefined })}>Straight lines</button>
+            <button className={smart ? 'on' : ''} onClick={() => setRoute((r) => r && { ...r, via: r.via ?? (r.waypoints.length ? [r.waypoints[0], ...(r.waypoints.length > 1 ? [r.waypoints.at(-1)!] : [])] : []), avoid: r.avoid ?? 1 })}>
+              <Sparkles size={14} /> Smart route
+            </button>
+          </div>
+          {smart && (
+            <div className="seg small">
+              {([[1, 'Avoid avalanche terrain'], [2, '+ runouts'], [0, 'Fastest']] as [0 | 1 | 2, string][]).map(([v, l]) => (
+                <button key={v} className={(route?.avoid ?? 1) === v ? 'on' : ''} onClick={() => setRoute((r) => r && { ...r, avoid: v })}>{l}</button>
+              ))}
+            </div>
+          )}
           <p className="muted small">
-            {wps.length === 0 ? 'Tap the map at your start point.' : 'Tap to add points. Drag a point to move it, tap it to delete.'}
+            {routing || (editPts.length === 0 ? 'Tap the map at your start point.'
+              : smart ? 'Tap your destination. Add points to route through them; drag or tap a point to change it.'
+                : 'Tap to add points. Drag a point to move it, tap it to delete.')}
           </p>
           <div className="rec-actions">
-            <button onClick={() => setRoute((r) => r && { ...r, waypoints: r.waypoints.slice(0, -1) })} disabled={!wps.length}><Undo2 size={15} /> Undo</button>
-            <button onClick={() => setRoute((r) => r && { ...r, waypoints: [] })} disabled={!wps.length}>Clear</button>
-            <button className="primary" disabled={wps.length < 2} onClick={async () => { await save(route!); setMode('detail') }}>Done</button>
+            <button onClick={undo} disabled={!history.current.length}><Undo2 size={15} /> Undo</button>
+            <button onClick={() => edit(() => [])} disabled={!editPts.length}>Clear</button>
+            <button className="primary" disabled={wps.length < 2 || !!routing && routing.endsWith('…')} onClick={async () => { await save(route!); setMode('detail') }}>Done</button>
           </div>
         </div>
       </div>
@@ -251,7 +302,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly }: {
         <div className="stack">
           {a && <button className="primary" onClick={() => onFly(a.samples, route.name)}><Play size={16} /> Fly through in 3D</button>}
           <div className="row">
-            <button onClick={() => { setMode('draw'); setCursor(null) }}><Pencil size={15} /> Edit</button>
+            <button onClick={() => { history.current = []; setMode('draw'); setCursor(null) }}><Pencil size={15} /> Edit</button>
             <button onClick={() => downloadFile(new File([routeGPX(route, a)], `${route.name.replace(/[^\w-]+/g, '_')}.gpx`, { type: 'application/gpx+xml' }))}><Download size={15} /> GPX</button>
             <button className="danger" onClick={async () => {
               if (!confirm(`Delete "${route.name}"?`)) return
@@ -270,13 +321,14 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly }: {
       <input ref={fileRef} type="file" accept=".gpx,application/gpx+xml" hidden
         onChange={(e) => { const f = e.target.files?.[0]; if (f) importGPX(f); e.target.value = '' }} />
       <div className="stack">
-        <button className="primary" onClick={() => { setRoute(newRoute()); setMode('draw'); setAnalysis(null) }}><Plus size={16} /> New route</button>
+        <button className="primary" onClick={() => { history.current = []; setRoute({ ...newRoute(), via: [], avoid: 1 }); setMode('draw'); setAnalysis(null) }}><Plus size={16} /> New route</button>
         <button onClick={() => fileRef.current?.click()}><Upload size={15} /> Import a GPX route</button>
       </div>
       {msg && <p className="err">{msg}</p>}
       <p className="muted small">
-        Tap points on the map to sketch a line. You'll get distance, climb, a time estimate, the slope under every step, and
-        how much of the line is in or below avalanche terrain. Then fly through it in 3D.
+        Tap a start and an end: Smart route finds a skin track that keeps out of avalanche terrain (and runouts, if you
+        choose), using slope, elevation and the exposure model. Or draw straight lines yourself. You'll get distance, climb,
+        a time estimate, the slope under every step and the exposure along the line. Then fly through it in 3D.
       </p>
       {routes.length > 0 && <h3>Saved routes</h3>}
       {routes.map((r) => (

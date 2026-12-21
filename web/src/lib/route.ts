@@ -12,8 +12,12 @@ export type PlannedRoute = {
   name: string
   createdAt: string
   updatedAt: string
-  /** The points you tapped. */
+  /** The line itself (the points you tapped, or the smart route's path). */
   waypoints: LngLat[]
+  /** Smart routing: the points you tapped, which the path is routed through. */
+  via?: LngLat[]
+  /** Smart routing: 0 fastest, 1 avoid avalanche terrain, 2 also avoid runouts. */
+  avoid?: 0 | 1 | 2
   notes?: string
 }
 
