@@ -15,6 +15,11 @@ See [PLAN.md](PLAN.md) for the full roadmap.
 - **Offline maps**: download a zone (or the current view) on Wi-Fi; slope, aspect,
   3D and tap-to-inspect all keep working with no signal
 - Installable on your phone's home screen (PWA)
+- **Avalanche terrain vs. exposure**: solid red where you're *in* avalanche terrain, orange
+  stripes where you're *below* it (in a possible runout), with Typical / Long / Extreme runout settings.
+  Tapping a point tells you which one you're in.
+- **Avalanche history** layer (date, outcome, trigger, size, terrain, weak layer, conditions,
+  and "avalanches near here" when you tap the map). Waiting on a UAC API token for real data.
 
 Slope and aspect are computed in the browser from USGS 3DEP elevation (via the free
 AWS Terrain Tiles dataset). That's why they work offline once the zone is downloaded.

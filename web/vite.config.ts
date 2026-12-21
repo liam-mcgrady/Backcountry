@@ -34,6 +34,12 @@ export default defineConfig({
         // Cache names must match src/lib/offline.ts so downloaded zones are served offline.
         runtimeCaching: [
           {
+            // Avalanche records etc.: fresh when online, cached copy when offline.
+            urlPattern: ({ url }) => url.pathname.includes('/data/') && url.pathname.endsWith('.json'),
+            handler: 'NetworkFirst',
+            options: { cacheName: 'app-data', networkTimeoutSeconds: 5 },
+          },
+          {
             urlPattern: /^https:\/\/basemap\.nationalmap\.gov\/.*\/tile\//,
             handler: 'CacheFirst',
             options: { cacheName: 'tiles-basemap', cacheableResponse: { statuses: [200] } },

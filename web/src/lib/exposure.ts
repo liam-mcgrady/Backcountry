@@ -1,0 +1,68 @@
+// Main-thread side of the avalanche exposure layer: a MapLibre protocol that hands
+// tiles to the worker, plus a point query for the tap popup.
+
+import { addProtocol } from 'maplibre-gl'
+import ExposureWorker from './exposure.worker.ts?worker'
+
+export const EXPOSURE_MIN_ZOOM = 11
+export const EXPOSURE_CLASSES = [
+  { cls: 2, label: 'Avalanche terrain (≈30°+)', css: 'rgb(214,25,40)' },
+  { cls: 1, label: 'Exposed: runout below avalanche terrain', css: 'repeating-linear-gradient(135deg, rgb(255,140,0) 0 3px, rgba(255,140,0,.3) 3px 7px)' },
+] as const
+
+export type ExposureClass = 0 | 1 | 2
+
+/** Runout reach presets (alpha angle, degrees). */
+export const RUNOUT_PRESETS = [
+  { id: 'typical', alpha: 24, label: 'Typical', help: 'Where most slides on a path stop.' },
+  { id: 'long', alpha: 20, label: 'Long', help: 'Bigger slides. Use on Considerable days or higher.' },
+  { id: 'extreme', alpha: 17, label: 'Extreme', help: 'Rare, very large slides (big storm cycles).' },
+] as const
+export const DEFAULT_RUNOUT = RUNOUT_PRESETS[1]
+
+export const exposureTiles = (alpha: number) => [`exposure://${alpha}/{z}/{x}/{y}`]
+
+let worker: Worker | null = null
+let nextId = 1
+const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+
+function call<T>(msg: Record<string, unknown>): Promise<T> {
+  if (!worker) {
+    worker = new ExposureWorker()
+    worker.onmessage = (ev) => {
+      const { id, error, ...rest } = ev.data
+      const p = pending.get(id)
+      if (!p) return
+      pending.delete(id)
+      if (error) p.reject(new Error(error))
+      else p.resolve('bitmap' in rest ? rest.bitmap : rest.cls)
+    }
+  }
+  const id = nextId++
+  return new Promise<T>((resolve, reject) => {
+    pending.set(id, { resolve: resolve as (v: unknown) => void, reject })
+    worker!.postMessage({ id, ...msg })
+  })
+}
+
+let registered = false
+export function registerExposureProtocol() {
+  if (registered) return
+  registered = true
+  addProtocol('exposure', async (params) => {
+    const [alpha, z, x, y] = params.url.split('://')[1].split('/').map(Number)
+    return { data: await call<ImageBitmap>({ kind: 'tile', alpha, z, x, y }) }
+  })
+}
+
+export function exposureAt(alpha: number, lng: number, lat: number) {
+  return call<ExposureClass>({ kind: 'point', alpha, lng, lat })
+}
+
+export function exposureText(c: ExposureClass) {
+  return c === 2
+    ? '<span class="tag red">In avalanche terrain</span>'
+    : c === 1
+      ? '<span class="tag orange">Exposed: below avalanche terrain</span>'
+      : '<span class="tag green">Not in or below avalanche terrain</span>'
+}

@@ -112,7 +112,36 @@ the home screen, and can cache maps offline. A native app can come later if need
 
 - [x] Phase 0: setup
 - [x] Phase 1: terrain map (slope, aspect, hillshade, 3D, tap-to-inspect, GPS, offline zones)
+- [x] Avalanche terrain vs. exposure layer (see below)
+- [~] Avalanche history: map layer, record popups and "avalanches near here" are built;
+      waiting on a Utah Avalanche Center API token to load real records
 - [ ] Phase 2: route drawing
 - [ ] Phase 3: conditions
 - [ ] Phase 4: smart planner
 - [ ] Phase 5: field polish
+
+## 9. Avalanche terrain & exposure model
+
+Two classes, computed in the browser from elevation data (works offline):
+
+- **Avalanche terrain (solid red):** slopes of about 30° or more, in patches big enough to slide
+  (isolated steep cells such as road cuts are ignored).
+- **Exposed (orange stripes):** terrain *below* avalanche terrain that a slide could reach.
+  It uses the alpha-angle energy-line model from avalanche hazard mapping: a slide can reach a
+  point if the line from its start down to that point is at least alpha degrees steep. Runouts
+  follow the fall line (±45°). Settings: Typical (24°), Long (20°, default, for Considerable+),
+  Extreme (17°).
+
+Limits: about 14 m resolution; ignores trees, snowpack, wind loading and known path histories;
+doesn't catch small terrain traps. Use it to keep a margin, not as a guarantee.
+
+## 10. Avalanche history data
+
+The Utah Avalanche Center's site blocks automated scraping and offers an API that needs a
+token (request at utahavalanchecenter.org/api-access). Plan once a token exists:
+
+1. Store it as a GitHub Actions secret (`UAC_API_TOKEN`).
+2. A scheduled workflow pulls avalanche observations for the Salt Lake and Provo regions,
+   maps them to the schema in `web/src/lib/avalanches.ts`, and commits
+   `web/public/data/avalanches.json`.
+3. The same job can pull the daily forecast (danger rating + danger rose) for Phase 3.

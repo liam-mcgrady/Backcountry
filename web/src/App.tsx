@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
-import type { Map as MlMap, MapMouseEvent } from 'maplibre-gl'
+import type { Map as MlMap, MapMouseEvent, RasterTileSource } from 'maplibre-gl'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './App.css'
 import { BASEMAPS, buildStyle } from './lib/layers'
 import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, queryPoint, registerTerrainProtocols } from './lib/terrain'
+import { DEFAULT_RUNOUT, EXPOSURE_CLASSES, EXPOSURE_MIN_ZOOM, RUNOUT_PRESETS, exposureAt, exposureTiles, exposureText, registerExposureProtocol } from './lib/exposure'
+import {
+  OUTCOME_STYLE, addAvalancheLayer, loadAvalanches, nearby, nearbyHTML, recordHTML, setAvalancheData,
+  type AvalancheData,
+} from './lib/avalanches'
 import { ZONES, clearOffline, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
 type Panel = 'none' | 'layers' | 'offline'
 const M_TO_FT = 3.28084
+const NEARBY_MI = 0.5
 
 // The bundler doesn't place MapLibre's worker next to the main bundle; point at it explicitly.
 maplibregl.setWorkerUrl(maplibreWorkerUrl)
@@ -22,12 +28,22 @@ export default function App() {
   const [slopeOn, setSlopeOn] = useState(true)
   const [slopeOpacity, setSlopeOpacity] = useState(0.55)
   const [aspectOn, setAspectOn] = useState(false)
+  const [exposureOn, setExposureOn] = useState(false)
+  const [runout, setRunout] = useState<number>(DEFAULT_RUNOUT.alpha)
+  const runoutRef = useRef(runout)
+  runoutRef.current = runout
   const [hillshadeOn, setHillshadeOn] = useState(false)
   const [terrain3d, setTerrain3d] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
+  const [mapReady, setMapReady] = useState(false)
+  const [avOn, setAvOn] = useState(true)
+  const [avData, setAvData] = useState<AvalancheData | null>(null)
+  const avRef = useRef<AvalancheData | null>(null)
+  avRef.current = avData
 
   useEffect(() => {
     registerTerrainProtocols()
+    registerExposureProtocol()
     const map = new maplibregl.Map({
       container: mapEl.current!,
       style: buildStyle(),
@@ -37,6 +53,12 @@ export default function App() {
       attributionControl: { compact: true },
     })
     mapRef.current = map
+    map.once('load', () => {
+      addAvalancheLayer(map)
+      setMapReady(true)
+    })
+    loadAvalanches().then(setAvData).catch(() => setAvData({ updated: null, source: '', records: [] }))
+    ;(window as unknown as { __map: MlMap }).__map = map // handy for debugging in the console
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right')
     map.addControl(
       new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
@@ -44,15 +66,31 @@ export default function App() {
     )
     map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left')
 
-    const popup = new maplibregl.Popup({ closeButton: true, maxWidth: '240px' })
+    const popup = new maplibregl.Popup({ closeButton: true, maxWidth: '280px' })
+    const showRecord = (id: string) => {
+      const r = avRef.current?.records.find((x) => x.id === id)
+      if (r) popup.setLngLat([r.lng, r.lat]).setHTML(recordHTML(r)).addTo(map)
+    }
+    // Tapping an item in the "nearby avalanches" list opens that record.
+    popup.on('open', () => {
+      popup.getElement()?.addEventListener('click', (ev) => {
+        const li = (ev.target as HTMLElement).closest('[data-av]') as HTMLElement | null
+        if (li) showRecord(li.dataset.av!)
+      })
+    })
     map.on('click', async (e: MapMouseEvent) => {
       const { lng, lat } = e.lngLat
+      const hit = map.getLayer('avalanches') && map.getLayoutProperty('avalanches', 'visibility') !== 'none'
+        ? map.queryRenderedFeatures(e.point, { layers: ['avalanches'] })[0] : undefined
+      if (hit) return showRecord(String(hit.properties.id))
       popup.setLngLat(e.lngLat).setHTML('<div class="pt">Reading terrain…</div>').addTo(map)
       try {
-        const p = await queryPoint(lng, lat)
+        const [p, cls] = await Promise.all([queryPoint(lng, lat), exposureAt(runoutRef.current, lng, lat).catch(() => null)])
         popup.setHTML(
           `<div class="pt"><b>${Math.round(p.elevationM * M_TO_FT).toLocaleString()} ft</b>
            <div>Slope <b>${p.slope.toFixed(0)}°</b> · Aspect <b>${aspectName(p.aspect)}</b> (${p.aspect.toFixed(0)}°)</div>
+           ${cls === null ? '' : `<div>${exposureText(cls)}</div>`}
+           ${avRef.current?.records.length ? nearbyHTML(nearby(avRef.current.records, lat, lng, NEARBY_MI * 1609.34), NEARBY_MI) : ''}
            <div class="muted">${lat.toFixed(5)}, ${lng.toFixed(5)}</div></div>`,
         )
       } catch {
@@ -74,20 +112,24 @@ export default function App() {
   // Sync layer state to the map once the style is ready.
   useEffect(() => {
     const map = mapRef.current
-    if (!map) return
-    const apply = () => {
+    if (!map || !mapReady) return
+    {
       for (const b of BASEMAPS) map.setLayoutProperty(b.id, 'visibility', b.id === basemap ? 'visible' : 'none')
       map.setLayoutProperty('slope', 'visibility', slopeOn ? 'visible' : 'none')
       map.setPaintProperty('slope', 'raster-opacity', slopeOpacity)
       map.setLayoutProperty('aspect', 'visibility', aspectOn ? 'visible' : 'none')
+      map.setLayoutProperty('exposure', 'visibility', exposureOn ? 'visible' : 'none')
+      map.setLayoutProperty('avalanches', 'visibility', avOn ? 'visible' : 'none')
+      if (avData) setAvalancheData(map, avData.records)
+      const src = map.getSource('exposure') as RasterTileSource | undefined
+      const tiles = exposureTiles(runout)
+      if (src && src.tiles?.[0] !== tiles[0]) src.setTiles(tiles)
       map.setLayoutProperty('hillshade', 'visibility', hillshadeOn ? 'visible' : 'none')
       map.setTerrain(terrain3d ? { source: 'dem-terrain', exaggeration: 1.2 } : null)
       if (terrain3d && map.getPitch() < 30) map.easeTo({ pitch: 60 })
       if (!terrain3d && map.getPitch() > 0) map.easeTo({ pitch: 0 })
     }
-    if (map.isStyleLoaded()) apply()
-    else map.once('load', apply)
-  }, [basemap, slopeOn, slopeOpacity, aspectOn, hillshadeOn, terrain3d])
+  }, [mapReady, avOn, avData, basemap, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, terrain3d])
 
   const flyTo = (zoneId: string) => {
     const z = ZONES.find((z) => z.id === zoneId)
@@ -106,8 +148,7 @@ export default function App() {
         {!online && <span className="badge">Offline</span>}
       </div>
 
-      {slopeOn && <SlopeLegend />}
-      {aspectOn && !slopeOn && <AspectLegend />}
+      {exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
 
       <div className="fabs">
         <button onClick={() => setPanel(panel === 'layers' ? 'none' : 'layers')}>Layers</button>
@@ -123,6 +164,29 @@ export default function App() {
             ))}
           </div>
           <h3>Overlays</h3>
+          <label>
+            <input type="checkbox" checked={exposureOn} onChange={(e) => {
+              setExposureOn(e.target.checked)
+              if (e.target.checked) setSlopeOn(false)
+              const m = mapRef.current
+              if (e.target.checked && m && m.getZoom() < EXPOSURE_MIN_ZOOM) m.easeTo({ zoom: EXPOSURE_MIN_ZOOM })
+            }} />
+            Avalanche terrain &amp; exposure
+          </label>
+          {exposureOn && (
+            <>
+              <div className="seg">
+                {RUNOUT_PRESETS.map((r) => (
+                  <button key={r.id} className={r.alpha === runout ? 'on' : ''} onClick={() => setRunout(r.alpha)}>
+                    {r.label} runout
+                  </button>
+                ))}
+              </div>
+              <p className="muted">{RUNOUT_PRESETS.find((r) => r.alpha === runout)?.help}</p>
+            </>
+          )}
+          <label><input type="checkbox" checked={avOn} onChange={(e) => setAvOn(e.target.checked)} /> Avalanche history</label>
+          {avOn && <AvalancheStatus data={avData} />}
           <label><input type="checkbox" checked={slopeOn} onChange={(e) => setSlopeOn(e.target.checked)} /> Slope angle</label>
           {slopeOn && (
             <input type="range" min={0.2} max={0.9} step={0.05} value={slopeOpacity}
@@ -146,6 +210,37 @@ export default function App() {
           }}
         />
       )}
+    </div>
+  )
+}
+
+function AvalancheStatus({ data }: { data: AvalancheData | null }) {
+  if (!data) return <p className="muted">Loading avalanche records…</p>
+  if (!data.records.length) {
+    return <p className="muted">No avalanche records loaded yet. They'll appear once the Utah Avalanche Center data feed is connected.</p>
+  }
+  return (
+    <>
+      <div className="legend inline">
+        {Object.values(OUTCOME_STYLE).map((o) => (
+          <div key={o.label}><i style={{ background: o.color, borderRadius: '50%' }} />{o.label}</div>
+        ))}
+      </div>
+      <p className="muted">
+        {data.records.length.toLocaleString()} records from {data.source}
+        {data.updated ? `, updated ${new Date(data.updated).toLocaleDateString()}` : ''}. Bigger dot = bigger slide; faded = older.
+      </p>
+    </>
+  )
+}
+
+function ExposureLegend() {
+  return (
+    <div className="legend">
+      {EXPOSURE_CLASSES.map((k) => (
+        <div key={k.cls}><i style={{ background: k.css }} />{k.label}</div>
+      ))}
+      <div className="muted small">Uncolored = not in or below avalanche terrain</div>
     </div>
   )
 }

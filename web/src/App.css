@@ -57,3 +57,16 @@
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head h2 { margin: 0; font-size: 18px; }
 .close { border: none; background: #eef1f4; width: 36px; height: 36px; border-radius: 50%; font-size: 16px; }
+.legend .small { font-size: 11px; max-width: 190px; line-height: 1.3; margin-top: 2px; }
+.tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-top: 4px; }
+.tag.red { background: #d61928; color: #fff; }
+.tag.orange { background: #ff8c00; color: #1c2430; }
+.tag.green { background: #2e9e57; color: #fff; }
+.av .k { color: #6b7684; font-size: 12px; margin-right: 4px; }
+.av-sum { margin-top: 6px; font-size: 13px; max-height: 120px; overflow: auto; border-left: 3px solid #ccd3db; padding-left: 8px; }
+.av-near { margin-top: 6px; font-size: 13px; border-top: 1px solid #e6eaef; padding-top: 6px; }
+.av-near ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.av-near li { padding: 3px 0; cursor: pointer; text-decoration: underline dotted; }
+.av-near li i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+/* Don't let the legend cover an open popup. */
+.app:has(.maplibregl-popup) .legend:not(.inline) { opacity: .15; pointer-events: none; }
