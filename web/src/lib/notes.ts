@@ -9,6 +9,11 @@ export const NOTE_KINDS = {
   avalanche: { label: 'Avalanche seen', color: '#111111' },
   snowpit: { label: 'Snowpit / test', color: '#7b1fa2' },
   weather: { label: 'Weather', color: '#0f9d9a' },
+  // Waypoints (onX-style markups)
+  parking: { label: 'Trailhead / parking', color: '#475569' },
+  summit: { label: 'Summit / objective', color: '#ea580c' },
+  transition: { label: 'Transition', color: '#16a34a' },
+  hazard: { label: 'Hazard', color: '#f59e0b' },
 } as const
 export type NoteKind = keyof typeof NOTE_KINDS
 
@@ -74,10 +79,11 @@ export async function savePhoto(file: File): Promise<string> {
   return id
 }
 
-export function blankNote(): FieldNote {
+export function blankNote(at?: { lng: number; lat: number }): FieldNote {
   return {
-    id: crypto.randomUUID(), createdAt: Date.now(), lat: null, lng: null, accuracyM: null, locationSource: 'none',
-    kind: 'general', title: '', text: '', redFlags: [], photoIds: [],
+    id: crypto.randomUUID(), createdAt: Date.now(), lat: at?.lat ?? null, lng: at?.lng ?? null, accuracyM: null,
+    locationSource: at ? 'map' : 'none',
+    kind: at ? 'summit' : 'general', title: '', text: '', redFlags: [], photoIds: [],
   }
 }
 

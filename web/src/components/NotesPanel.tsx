@@ -19,13 +19,15 @@ function PhotoThumb({ id }: { id: string }) {
 
 const num = (v: string) => (v === '' ? null : Number(v))
 
-export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, openId }: {
+export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, openId, newAt }: {
   notes: FieldNote[]
   onChange: (notes: FieldNote[]) => void
   onClose: () => void
   getMapCenter: () => { lat: number; lng: number }
   onFocus: (n: FieldNote) => void
   openId: string | null
+  /** Start a new waypoint at a tapped map point. */
+  newAt?: { lng: number; lat: number; n: number } | null
 }) {
   const [edit, setEdit] = useState<FieldNote | null>(() => notes.find((n) => n.id === openId) ?? null)
   const [gpsMsg, setGpsMsg] = useState('')
@@ -35,6 +37,10 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
     const n = notes.find((x) => x.id === openId)
     if (n) setEdit(n)
   }, [openId, notes])
+
+  useEffect(() => {
+    if (newAt) setEdit(blankNote(newAt))
+  }, [newAt])
 
   const locate = (n: FieldNote) => {
     if (!navigator.geolocation) return setGpsMsg('No GPS on this device.')
@@ -66,7 +72,7 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
     const set = <K extends keyof FieldNote>(k: K, v: FieldNote[K]) => setEdit({ ...edit, [k]: v })
     const isSaved = notes.some((x) => x.id === edit.id)
     return (
-      <Sheet title={isSaved ? 'Field note' : 'New field note'} onClose={() => { setEdit(null); onClose() }}>
+      <Sheet title={isSaved ? 'Field note' : edit.locationSource === 'map' && edit.kind !== 'general' ? 'New waypoint' : 'New field note'} onClose={() => { setEdit(null); onClose() }}>
         <button className="link" onClick={() => setEdit(null)}>← All notes</button>
         <div className="seg">
           {(Object.keys(NOTE_KINDS) as NoteKind[]).map((k) => (
@@ -77,7 +83,7 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
 
         <p className="muted">
           {edit.lat != null
-            ? `📍 ${edit.lat.toFixed(5)}, ${edit.lng!.toFixed(5)} ${edit.locationSource === 'gps' ? `(GPS ±${Math.round((edit.accuracyM ?? 0) * 3.28)} ft)` : '(map center)'}`
+            ? `📍 ${edit.lat.toFixed(5)}, ${edit.lng!.toFixed(5)} ${edit.locationSource === 'gps' ? `(GPS ±${Math.round((edit.accuracyM ?? 0) * 3.28)} ft)` : '(on map)'}`
             : 'No location yet.'}{' '}
           {gpsMsg}
         </p>
@@ -192,9 +198,9 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
   }
 
   return (
-    <Sheet title="Field notes" onClose={onClose}>
+    <Sheet title="Notes & waypoints" onClose={onClose}>
       <div className="stack"><button className="primary" onClick={startNew}>+ New note here</button></div>
-      <p className="muted">Saved on your phone and work with no signal. Log red flags, slides you see, pit results and weather. Writing observations down is how you build judgment.</p>
+      <p className="muted">Saved on your phone and work with no signal. Log red flags, slides you see, pit results and weather. Writing observations down is how you build judgment. To drop a waypoint (trailhead, objective, transition, hazard), tap the map and choose <b>Save waypoint</b>.</p>
       {notes.length === 0 && <p className="muted">No notes yet.</p>}
       {notes.map((n) => (
         <button key={n.id} className="tour-item" onClick={() => { setEdit(n); onFocus(n) }}>

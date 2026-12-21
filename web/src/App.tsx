@@ -73,6 +73,7 @@ export default function App() {
   const tripStore = useActiveTrip()
   const [notes, setNotes] = useState<FieldNote[]>([])
   const [openNoteId, setOpenNoteId] = useState<string | null>(null)
+  const [noteAt, setNoteAt] = useState<{ lng: number; lat: number; n: number } | null>(null)
   const panelRef = useRef<(p: Panel) => void>(() => {})
   panelRef.current = (p: Panel) => setPanel(p)
   const [avOn, setAvOn] = useState(true)
@@ -120,6 +121,14 @@ export default function App() {
       popup.getElement()?.addEventListener('click', (ev) => {
         const li = (ev.target as HTMLElement).closest('[data-av]') as HTMLElement | null
         if (li) showRecord(li.dataset.av!)
+        const wp = (ev.target as HTMLElement).closest('[data-wp]') as HTMLElement | null
+        if (wp) {
+          const [x, y] = wp.dataset.wp!.split(',').map(Number)
+          popup.remove()
+          setOpenNoteId(null)
+          setNoteAt({ lng: x, lat: y, n: Date.now() })
+          panelRef.current('notes')
+        }
         const act = (ev.target as HTMLElement).closest('[data-route]') as HTMLElement | null
         if (act) {
           const [x, y] = act.dataset.route!.split(',').map(Number)
@@ -149,7 +158,8 @@ export default function App() {
            ${cls === null ? '' : `<div>${exposureText(cls)}</div>`}
            ${avRef.current?.records.length ? nearbyHTML(nearby(avRef.current.records, lat, lng, NEARBY_MI * 1609.34), NEARBY_MI) : ''}
            <div class="muted">${lat.toFixed(5)}, ${lng.toFixed(5)}</div>
-           <button class="popup-act" data-route="${lng},${lat}">Plan a route from here</button></div>`,
+           <div class="popup-acts"><button class="popup-act" data-route="${lng},${lat}">Plan a route from here</button>
+           <button class="popup-act ghost" data-wp="${lng},${lat}">Save waypoint</button></div></div>`,
         )
       } catch {
         popup.setHTML('<div class="pt">No terrain data here (offline and not downloaded?)</div>')
@@ -351,8 +361,8 @@ export default function App() {
       )}
 
       {panel === 'notes' && (
-        <NotesPanel notes={notes} onChange={setNotes} openId={openNoteId}
-          onClose={() => { setPanel('none'); setOpenNoteId(null) }}
+        <NotesPanel notes={notes} onChange={setNotes} openId={openNoteId} newAt={noteAt}
+          onClose={() => { setPanel('none'); setOpenNoteId(null); setNoteAt(null) }}
           getMapCenter={() => { const c = mapRef.current!.getCenter(); return { lat: c.lat, lng: c.lng } }}
           onFocus={(n) => n.lat != null && mapRef.current?.flyTo({ center: [n.lng!, n.lat], zoom: Math.max(14, mapRef.current.getZoom()) })} />
       )}

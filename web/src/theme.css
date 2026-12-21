@@ -286,6 +286,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   margin-top: 8px; width: 100%; border: none; border-radius: 10px; padding: 8px 10px; font-weight: 700; font-size: 13px;
   background: var(--accent); color: #fff;
 }
+.popup-acts { display: flex; gap: 6px; }
+.popup-acts .popup-act { flex: 1; }
+.popup-act.ghost { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); }
 .plancard .rec-grid { grid-template-columns: repeat(4, 1fr); }
 .plancard .rec-grid b { font-size: 17px; }
 .plancard .rec-grid b.red { color: var(--bad); }
