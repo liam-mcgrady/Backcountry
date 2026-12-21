@@ -199,6 +199,7 @@ async function classAt(alpha: number, lng: number, lat: number) {
 export type ExposureRequest =
   | { id: number; kind: 'tile'; alpha: number; z: number; x: number; y: number }
   | { id: number; kind: 'point'; alpha: number; lng: number; lat: number }
+  | { id: number; kind: 'points'; alpha: number; coords: Float64Array } // [lng0, lat0, lng1, lat1, ...]
 
 self.onmessage = async (ev: MessageEvent<ExposureRequest>) => {
   const m = ev.data
@@ -206,6 +207,12 @@ self.onmessage = async (ev: MessageEvent<ExposureRequest>) => {
     if (m.kind === 'tile') {
       const bitmap = await renderTile(m.alpha, m.z, m.x, m.y)
       ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id: m.id, bitmap }, [bitmap])
+    } else if (m.kind === 'points') {
+      const out = new Uint8Array(m.coords.length / 2)
+      for (let i = 0; i < out.length; i++) {
+        out[i] = await classAt(m.alpha, m.coords[2 * i], m.coords[2 * i + 1]).catch(() => 0)
+      }
+      self.postMessage({ id: m.id, cls: out })
     } else {
       self.postMessage({ id: m.id, cls: await classAt(m.alpha, m.lng, m.lat) })
     }

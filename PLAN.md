@@ -118,6 +118,10 @@ the home screen, and can cache maps offline. A native app can come later if need
 - [x] Safety check-in v1 (no server): trip plan, gear check, contacts, share plan, calendar
       overdue reminder on the contact's phone, active-trip banner, out-safe / location / late texts,
       phone + watch safety setup checklist
+- [x] Tours: FIT/ZIP/GPX import + analysis (segments, pace, HR, exposure time, aspects, profile)
+- [x] Field notes (GPS, photos, red flags, pits, avalanches, weather), on-device storage
+- [x] Learn: "Before your first tour" track complete; snow science lesson 1; other tracks outlined
+- [ ] Learn: write the outlined lessons
 - [ ] Phase 2: route drawing
 - [ ] Phase 3: conditions
 - [ ] Phase 4: smart planner

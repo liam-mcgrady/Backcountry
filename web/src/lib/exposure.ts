@@ -59,6 +59,13 @@ export function exposureAt(alpha: number, lng: number, lat: number) {
   return call<ExposureClass>({ kind: 'point', alpha, lng, lat })
 }
 
+/** Exposure class for many points at once (e.g. a recorded tour). */
+export function exposureForPoints(alpha: number, pts: { lng: number; lat: number }[]) {
+  const coords = new Float64Array(pts.length * 2)
+  pts.forEach((p, i) => { coords[2 * i] = p.lng; coords[2 * i + 1] = p.lat })
+  return call<Uint8Array>({ kind: 'points', alpha, coords })
+}
+
 export function exposureText(c: ExposureClass) {
   return c === 2
     ? '<span class="tag red">In avalanche terrain</span>'

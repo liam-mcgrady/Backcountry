@@ -7,6 +7,11 @@ import './App.css'
 import { BASEMAPS, buildStyle } from './lib/layers'
 import { Sheet } from './components/Sheet'
 import { SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel'
+import { ToursPanel } from './components/ToursPanel'
+import { NotesPanel } from './components/NotesPanel'
+import { LearnPanel } from './components/LearnPanel'
+import { addTourLayer, showTour } from './lib/tourLayer'
+import { addNotesLayer, loadNotes, setNotesData, type FieldNote } from './lib/notes'
 import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, queryPoint, registerTerrainProtocols } from './lib/terrain'
 import { DEFAULT_RUNOUT, EXPOSURE_CLASSES, EXPOSURE_MIN_ZOOM, RUNOUT_PRESETS, exposureAt, exposureTiles, exposureText, registerExposureProtocol } from './lib/exposure'
 import {
@@ -15,7 +20,7 @@ import {
 } from './lib/avalanches'
 import { ZONES, clearOffline, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
-type Panel = 'none' | 'layers' | 'offline' | 'safety'
+type Panel = 'none' | 'layers' | 'offline' | 'safety' | 'tours' | 'notes' | 'learn'
 const M_TO_FT = 3.28084
 const NEARBY_MI = 0.5
 
@@ -39,6 +44,10 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine)
   const [mapReady, setMapReady] = useState(false)
   const tripStore = useActiveTrip()
+  const [notes, setNotes] = useState<FieldNote[]>([])
+  const [openNoteId, setOpenNoteId] = useState<string | null>(null)
+  const panelRef = useRef<(p: Panel) => void>(() => {})
+  panelRef.current = (p: Panel) => setPanel(p)
   const [avOn, setAvOn] = useState(true)
   const [avData, setAvData] = useState<AvalancheData | null>(null)
   const avRef = useRef<AvalancheData | null>(null)
@@ -58,8 +67,11 @@ export default function App() {
     mapRef.current = map
     map.once('load', () => {
       addAvalancheLayer(map)
+      addTourLayer(map)
+      addNotesLayer(map)
       setMapReady(true)
     })
+    loadNotes().then(setNotes).catch(() => {})
     loadAvalanches().then(setAvData).catch(() => setAvData({ updated: null, source: '', records: [] }))
     ;(window as unknown as { __map: MlMap }).__map = map // handy for debugging in the console
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right')
@@ -86,6 +98,11 @@ export default function App() {
       const hit = map.getLayer('avalanches') && map.getLayoutProperty('avalanches', 'visibility') !== 'none'
         ? map.queryRenderedFeatures(e.point, { layers: ['avalanches'] })[0] : undefined
       if (hit) return showRecord(String(hit.properties.id))
+      const noteHit = map.getLayer('notes') ? map.queryRenderedFeatures(e.point, { layers: ['notes'] })[0] : undefined
+      if (noteHit) {
+        setOpenNoteId(String(noteHit.properties.id))
+        return panelRef.current('notes')
+      }
       popup.setLngLat(e.lngLat).setHTML('<div class="pt">Reading terrain…</div>').addTo(map)
       try {
         const [p, cls] = await Promise.all([queryPoint(lng, lat), exposureAt(runoutRef.current, lng, lat).catch(() => null)])
@@ -134,6 +151,12 @@ export default function App() {
     }
   }, [mapReady, avOn, avData, basemap, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, terrain3d])
 
+  useEffect(() => {
+    if (mapReady && mapRef.current) setNotesData(mapRef.current, notes)
+  }, [mapReady, notes])
+
+  const toggle = (p: Panel) => setPanel(panel === p ? 'none' : p)
+
   const flyTo = (zoneId: string) => {
     const z = ZONES.find((z) => z.id === zoneId)
     if (z) mapRef.current?.flyTo({ center: z.center, zoom: z.zoom })
@@ -154,11 +177,16 @@ export default function App() {
 
       {exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
 
-      <div className="fabs">
-        <button onClick={() => setPanel(panel === 'layers' ? 'none' : 'layers')}>Layers</button>
-        <button onClick={() => setPanel(panel === 'offline' ? 'none' : 'offline')}>Offline</button>
-        <button className="safety" onClick={() => setPanel(panel === 'safety' ? 'none' : 'safety')}>Safety</button>
-      </div>
+      <nav className="nav">
+        {([
+          ['layers', '🗺', 'Layers'], ['offline', '⬇', 'Offline'], ['tours', '📈', 'Tours'],
+          ['notes', '✎', 'Notes'], ['learn', '🎓', 'Learn'], ['safety', '⛑', 'Safety'],
+        ] as [Panel, string, string][]).map(([id, icon, label]) => (
+          <button key={id} className={`${panel === id ? 'on' : ''} ${id === 'safety' ? 'safety' : ''}`} onClick={() => toggle(id)}>
+            <span>{icon}</span>{label}
+          </button>
+        ))}
+      </nav>
 
       {panel === 'layers' && (
         <Sheet title="Map layers" onClose={() => setPanel('none')}>
@@ -206,6 +234,20 @@ export default function App() {
       )}
 
       {panel === 'safety' && <SafetyPanel store={tripStore} onClose={() => setPanel('none')} />}
+
+      {panel === 'tours' && (
+        <ToursPanel alpha={runout} notes={notes} onClose={() => setPanel('none')}
+          onShow={(t) => mapRef.current && showTour(mapRef.current, t)} />
+      )}
+
+      {panel === 'notes' && (
+        <NotesPanel notes={notes} onChange={setNotes} openId={openNoteId}
+          onClose={() => { setPanel('none'); setOpenNoteId(null) }}
+          getMapCenter={() => { const c = mapRef.current!.getCenter(); return { lat: c.lat, lng: c.lng } }}
+          onFocus={(n) => n.lat != null && mapRef.current?.flyTo({ center: [n.lng!, n.lat], zoom: Math.max(14, mapRef.current.getZoom()) })} />
+      )}
+
+      {panel === 'learn' && <LearnPanel onClose={() => setPanel('none')} />}
 
       {panel === 'offline' && (
         <OfflinePanel

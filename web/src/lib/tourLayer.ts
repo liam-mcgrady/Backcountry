@@ -1,0 +1,50 @@
+// Draw a tour on the map, coloured by avalanche exposure along the way.
+
+import type { GeoJSONSource, LngLatBoundsLike, Map as MlMap } from 'maplibre-gl'
+import type { Tour } from './tour'
+
+export const EXPOSURE_LINE_COLORS = ['#1e8f4e', '#ff8c00', '#d61928'] // clear, exposed, in avalanche terrain
+
+export function addTourLayer(map: MlMap) {
+  if (map.getSource('tour')) return
+  map.addSource('tour', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+  map.addLayer({
+    id: 'tour-casing', type: 'line', source: 'tour',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-width': 7 },
+  })
+  map.addLayer({
+    id: 'tour-line', type: 'line', source: 'tour',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-width': 4,
+      'line-color': ['match', ['get', 'cls'], 2, EXPOSURE_LINE_COLORS[2], 1, EXPOSURE_LINE_COLORS[1], EXPOSURE_LINE_COLORS[0]],
+    },
+  })
+}
+
+export function showTour(map: MlMap, tour: Tour | null) {
+  const src = map.getSource('tour') as GeoJSONSource | undefined
+  if (!src) return
+  if (!tour) return src.setData({ type: 'FeatureCollection', features: [] })
+  const pts = tour.points
+  const cls = tour.analysis?.exposure ?? []
+  const features: { type: 'Feature'; properties: { cls: number }; geometry: { type: 'LineString'; coordinates: number[][] } }[] = []
+  let cur: number[][] = [], curCls = cls[0] ?? 0
+  pts.forEach((p, i) => {
+    const c = cls[i] ?? 0
+    cur.push([p.lng, p.lat])
+    if (c !== curCls) {
+      features.push({ type: 'Feature', properties: { cls: curCls }, geometry: { type: 'LineString', coordinates: cur } })
+      cur = [[p.lng, p.lat]]
+      curCls = c
+    }
+  })
+  if (cur.length > 1) features.push({ type: 'Feature', properties: { cls: curCls }, geometry: { type: 'LineString', coordinates: cur } })
+  src.setData({ type: 'FeatureCollection', features })
+  if (pts.length) {
+    const lngs = pts.map((p) => p.lng), lats = pts.map((p) => p.lat)
+    const b: LngLatBoundsLike = [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]]
+    map.fitBounds(b, { padding: { top: 60, bottom: 380, left: 30, right: 30 }, maxZoom: 15 })
+  }
+}

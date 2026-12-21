@@ -22,6 +22,14 @@ See [PLAN.md](PLAN.md) for the full roadmap.
   reminder that goes off at your overdue time (works even if you lose signal). During the trip:
   turnaround countdown, "I'm out safe", text-my-location, call 911. Plus a setup checklist for
   iPhone satellite SOS, Find My, Medical ID and Garmin incident detection.
+- **Tours**: import a Garmin .FIT (or the .zip from Garmin Connect's *Export Original*) or a
+  .GPX from Strava. You get climbs and runs, vertical, heart rate, an elevation profile, your
+  personal Munter pace, aspects skied, and how long you spent in or below avalanche terrain,
+  with the track drawn on the map colored by exposure.
+- **Field notes**: GPS-tagged notes, photos, red-flag checklist, snowpit/test results, avalanche
+  sightings and weather. Stored on the phone, shareable as text, shown on the map.
+- **Learn**: an evidence-based curriculum with quizzes and field drills. "Before your first
+  tour" (7 lessons, ~2 h) is complete; later tracks are outlines for now.
 - **Avalanche history** layer (date, outcome, trigger, size, terrain, weak layer, conditions,
   and "avalanches near here" when you tap the map). Waiting on a UAC API token for real data.
 
