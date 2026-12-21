@@ -315,3 +315,16 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .welcome-dots i.on { background: var(--accent); width: 20px; border-radius: 4px; }
 .welcome-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
 .welcome-actions .primary { margin-left: auto; border: none; border-radius: 12px; padding: 12px 22px; font-weight: 700; font-size: 15px; }
+
+/* Terrain filter */
+.tfilter { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 6px; }
+.tf-row { display: flex; gap: 14px; align-items: center; }
+.rose { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 4px; }
+.rose button, .tf-side button {
+  border: 1px solid var(--line); background: var(--surface-2); border-radius: 10px; font-weight: 700; font-size: 13px;
+}
+.rose button.on, .tf-side button.on { background: rgb(0, 160, 200); border-color: rgb(0, 160, 200); color: #fff; }
+.rose-c { border-radius: 50%; background: radial-gradient(circle, #cbd5e1 0 3px, transparent 4px); }
+.tf-side { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.tf-side button { padding: 8px; font-size: 12.5px; }
+.seg.small { align-items: center; }

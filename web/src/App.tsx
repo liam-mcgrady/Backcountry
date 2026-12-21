@@ -8,7 +8,8 @@ import './theme.css'
 import {
   CloudSnow, Download, Route as RouteIcon, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
 } from 'lucide-react'
-import { BASEMAPS, buildStyle } from './lib/layers'
+import { BASEMAPS, DEFAULT_FILTER, buildStyle } from './lib/layers'
+import { TerrainFilterControls } from './components/TerrainFilter'
 import { Sheet } from './components/Sheet'
 import { SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel'
 import { NotesPanel } from './components/NotesPanel'
@@ -28,7 +29,7 @@ import { getRecording, subscribe as subscribeRecorder } from './lib/recorder'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
 import { addNotesLayer, loadNotes, setNotesData, type FieldNote } from './lib/notes'
-import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, queryPoint, registerTerrainProtocols } from './lib/terrain'
+import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, filterTiles, queryPoint, registerTerrainProtocols, type TerrainFilter } from './lib/terrain'
 import { DEFAULT_RUNOUT, EXPOSURE_CLASSES, EXPOSURE_MIN_ZOOM, RUNOUT_PRESETS, exposureAt, exposureTiles, exposureText, registerExposureProtocol } from './lib/exposure'
 import {
   OUTCOME_STYLE, addAvalancheLayer, loadAvalanches, nearby, nearbyHTML, recordHTML, setAvalancheData,
@@ -63,6 +64,8 @@ export default function App() {
   const [terrain3d, setTerrain3d] = useState(false)
   const [exaggeration, setExaggeration] = useState(1.4)
   const [precipOn, setPrecipOn] = useState(false)
+  const [filterOn, setFilterOn] = useState(false)
+  const [filter, setFilter] = useState<TerrainFilter>(DEFAULT_FILTER)
   const [tourOpenId, setTourOpenId] = useState<string | null>(null)
   const recording = useSyncExternalStore(subscribeRecorder, getRecording)
   const [online, setOnline] = useState(navigator.onLine)
@@ -180,9 +183,13 @@ export default function App() {
       const tiles = exposureTiles(runout)
       if (src && src.tiles?.[0] !== tiles[0]) src.setTiles(tiles)
       map.setLayoutProperty('hillshade', 'visibility', hillshadeOn ? 'visible' : 'none')
+      map.setLayoutProperty('match', 'visibility', filterOn ? 'visible' : 'none')
+      const ms = map.getSource('match') as RasterTileSource | undefined
+      const mt = filterTiles(filter)
+      if (ms && ms.tiles?.[0] !== mt[0]) ms.setTiles(mt)
       map.setTerrain(terrain3d ? { source: 'dem-terrain', exaggeration } : null)
     }
-  }, [mapReady, avOn, avData, basemap, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, terrain3d, exaggeration])
+  }, [mapReady, avOn, avData, basemap, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, terrain3d, exaggeration, filterOn, filter])
 
   useEffect(() => {
     if (mapReady && mapRef.current) setNotesData(mapRef.current, notes)
@@ -235,7 +242,7 @@ export default function App() {
           <button className={basemap === 'usgs-imagery' ? 'on' : ''} onClick={() => setBasemap(basemap === 'usgs-imagery' ? 'usgs-topo' : 'usgs-imagery')}>Satellite</button>
         </div>
       )}
-      {exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
+      {filterOn ? <div className="legend"><div><i style={{ background: 'rgb(0,214,255)' }} />Matches your filter</div></div> : exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
 
       <nav className="nav">
         <div className="nav-brand"><Mountain size={24} strokeWidth={2.4} /><span>Backcountry</span></div>
@@ -285,6 +292,8 @@ export default function App() {
           <label><input type="checkbox" checked={precipOn} onChange={(e) => setPrecipOn(e.target.checked)} /> Radar &amp; forecast precipitation</label>
           <label><input type="checkbox" checked={avOn} onChange={(e) => setAvOn(e.target.checked)} /> Avalanche history</label>
           {avOn && <AvalancheStatus data={avData} />}
+          <label><input type="checkbox" checked={filterOn} onChange={(e) => { setFilterOn(e.target.checked); if (e.target.checked) setSlopeOn(false) }} /> Terrain filter (match the forecast)</label>
+          {filterOn && <TerrainFilterControls value={filter} onChange={setFilter} />}
           <label><input type="checkbox" checked={slopeOn} onChange={(e) => setSlopeOn(e.target.checked)} /> Slope angle</label>
           {slopeOn && (
             <input type="range" min={0.2} max={0.9} step={0.05} value={slopeOpacity}

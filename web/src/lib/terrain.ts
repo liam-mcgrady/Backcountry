@@ -85,10 +85,58 @@ async function renderTile(mode: Mode, z: number, x: number, y: number, signal: A
   return createImageBitmap(canvas)
 }
 
+// ---- Terrain filter ("match the forecast") --------------------------------
+
+/** Elevation bands like the UAC rose for the central Wasatch (approximate). */
+export const ELEVATION_BANDS = [
+  { id: 'low', label: 'Below 8,000′', min: -1e9, max: 8000 },
+  { id: 'mid', label: '8,000–9,500′', min: 8000, max: 9500 },
+  { id: 'upper', label: 'Above 9,500′', min: 9500, max: 1e9 },
+] as const
+
+export type TerrainFilter = { minSlope: number; maxSlope: number; aspects: number; bands: number }
+
+export const filterTiles = (f: TerrainFilter) => [`match://${f.minSlope}/${f.maxSlope}/${f.aspects}/${f.bands}/{z}/{x}/{y}`]
+
+async function renderMatch(f: TerrainFilter, z: number, x: number, y: number, signal: AbortSignal) {
+  const out = new ImageData(TILE, TILE)
+  const data = out.data
+  const dz = Math.max(0, z - DEM_MAX_ZOOM)
+  const sz = z - dz, sx = x >> dz, sy = y >> dz
+  const dem = await loadDem(sz, sx, sy, signal)
+  const scale = 1 << dz
+  const offX = (x - (sx << dz)) * (TILE / scale)
+  const offY = (y - (sy << dz)) * (TILE / scale)
+  for (let r = 0; r < TILE; r++) {
+    const sr = Math.floor(offY + r / scale)
+    const cell = pixelSize(sz, sy * TILE + sr)
+    for (let c = 0; c < TILE; c++) {
+      const sc = Math.floor(offX + c / scale)
+      const eleFt = dem[sr * TILE + sc] * 3.28084
+      let bandOk = false
+      ELEVATION_BANDS.forEach((b, i) => { if (f.bands & (1 << i) && eleFt >= b.min && eleFt < b.max) bandOk = true })
+      if (!bandOk) continue
+      const { slope, aspect } = slopeAspectAt(dem, sc, sr, cell, kernelStep(sz))
+      if (slope < f.minSlope || slope >= f.maxSlope) continue
+      const ai = ASPECTS.indexOf(aspectName(aspect))
+      if (!(f.aspects & (1 << ai))) continue
+      const o = (r * TILE + c) * 4
+      data[o] = 0; data[o + 1] = 214; data[o + 2] = 255; data[o + 3] = 215
+    }
+  }
+  const canvas = new OffscreenCanvas(TILE, TILE)
+  canvas.getContext('2d')!.putImageData(out, 0, 0)
+  return createImageBitmap(canvas)
+}
+
 let registered = false
 export function registerTerrainProtocols() {
   if (registered) return
   registered = true
+  addProtocol('match', async (params, abort) => {
+    const [minSlope, maxSlope, aspects, bands, z, x, y] = params.url.split('://')[1].split('/').map(Number)
+    return { data: await renderMatch({ minSlope, maxSlope, aspects, bands }, z, x, y, abort.signal) }
+  })
   for (const mode of ['slope', 'aspect'] as Mode[]) {
     addProtocol(mode, async (params, abort) => {
       const [z, x, y] = params.url.split('://')[1].split('/').map(Number)

@@ -1,6 +1,9 @@
 import type { StyleSpecification } from 'maplibre-gl'
 import { DEM_URL, DEM_MAX_ZOOM } from './terrain'
 import { DEFAULT_RUNOUT, exposureTiles } from './exposure'
+import { filterTiles, type TerrainFilter } from './terrain'
+
+export const DEFAULT_FILTER: TerrainFilter = { minSlope: 30, maxSlope: 90, aspects: 0b10000011, bands: 0b110 }
 
 export type Basemap = {
   id: string
@@ -62,6 +65,7 @@ export function buildStyle(): StyleSpecification {
   sources['dem-terrain'] = { ...dem } // separate source for 3D terrain (recommended by MapLibre)
   sources['slope'] = { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 256, maxzoom: DEM_MAX_ZOOM }
   sources['exposure'] = { type: 'raster', tiles: exposureTiles(DEFAULT_RUNOUT.alpha), tileSize: 256, minzoom: 11, maxzoom: 16 }
+  sources['match'] = { type: 'raster', tiles: filterTiles(DEFAULT_FILTER), tileSize: 256, maxzoom: DEM_MAX_ZOOM }
   sources['aspect'] = { type: 'raster', tiles: ['aspect://{z}/{x}/{y}'], tileSize: 256, maxzoom: DEM_MAX_ZOOM }
 
   return {
@@ -94,6 +98,7 @@ export function buildStyle(): StyleSpecification {
       { id: 'aspect', type: 'raster', source: 'aspect', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.5 } },
       { id: 'exposure', type: 'raster', source: 'exposure', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.6, 'raster-resampling': 'nearest' } },
       { id: 'slope', type: 'raster', source: 'slope', layout: { visibility: 'visible' }, paint: { 'raster-opacity': 0.55, 'raster-resampling': 'nearest' } },
+      { id: 'match', type: 'raster', source: 'match', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.8, 'raster-resampling': 'nearest' } },
     ],
   }
 }
