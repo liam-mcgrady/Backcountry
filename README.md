@@ -3,46 +3,70 @@
 A free backcountry ski-touring planner for the central Wasatch: Park City ridgeline,
 Big & Little Cottonwood, Millcreek, and Sundance / Timpanogos.
 
-See [PLAN.md](PLAN.md) for the full roadmap.
+**Live app:** https://liam-mcgrady.github.io/Backcountry/ (open in Safari on iPhone/iPad →
+Share → Add to Home Screen).
 
-## What works now (Phase 1)
+See [PLAN.md](PLAN.md) for the roadmap and design notes.
 
-- **Slope-angle shading** with standard avalanche-terrain breaks (27° → 50°+)
-- **Aspect** layer (N/NE/E/…), **hillshade**, and **3D terrain**
-- **Tap anywhere** for elevation (ft), slope angle and aspect
-- Base maps: USGS Topo, USGS satellite, OpenTopoMap
-- **GPS** "you are here"
-- **Offline maps**: download a zone (or the current view) on Wi-Fi; slope, aspect,
-  3D and tap-to-inspect all keep working with no signal
-- Installable on your phone's home screen (PWA)
+## Features
+
+### Map
+- **Slope-angle shading** with standard avalanche-terrain breaks (27° → 50°+), **aspect**,
+  **hillshade**; USGS Topo, USGS satellite and OpenTopoMap base maps.
 - **Avalanche terrain vs. exposure**: solid red where you're *in* avalanche terrain, orange
-  stripes where you're *below* it (in a possible runout), with Typical / Long / Extreme runout settings.
-  Tapping a point tells you which one you're in.
-- **Safety check-in**: trip plan + gear check, send it to contacts, and send them a calendar
-  reminder that goes off at your overdue time (works even if you lose signal). During the trip:
-  turnaround countdown, "I'm out safe", text-my-location, call 911. Plus a setup checklist for
-  iPhone satellite SOS, Find My, Medical ID and Garmin incident detection.
-- **Live recording**: record a tour with the phone's GPS. Shows time, distance, climbed/descended,
-  elevation, speed or vertical rate, slope and aspect under you, whether you're in or below avalanche
-  terrain, and your turnaround countdown. Saves as a tour with the full analysis. Stays on the phone
-- **Laptop gestures**: Shift + scroll rotates, Option + scroll tilts (plus two-finger click-drag)
-- **Tours**: import a Garmin .FIT (or the .zip from Garmin Connect's *Export Original*) or a
-  .GPX from Strava. You get climbs and runs, vertical, heart rate, an elevation profile, your
-  personal Munter pace, aspects skied, and how long you spent in or below avalanche terrain,
-  with the track drawn on the map colored by exposure.
-- **Field notes**: GPS-tagged notes, photos, red-flag checklist, snowpit/test results, avalanche
-  sightings and weather. Stored on the phone, shareable as text, shown on the map.
-- **Learn**: an evidence-based curriculum with quizzes and field drills. "Before your first
-  tour" (7 lessons, ~2 h) is complete; later tracks are outlines for now.
+  stripes where you're *below* it (a possible runout), with Typical / Long / Extreme runout settings.
+- **Terrain filter**: highlight only slopes that match chosen aspects, a minimum angle and
+  elevation bands, to see which terrain matches today's avalanche forecast problem.
+- **Immersive 3D**: one-tap 3D with sky and haze, relief exaggeration (1×/1.4×/2×), satellite
+  toggle; pinch, twist and two-finger tilt on touch; Shift/Option + scroll on a laptop.
+- **Tap anywhere** for elevation, slope, aspect, exposure and nearby avalanches; start a route there.
 - **Radar & forecast precipitation**: the last hour of NEXRAD radar, then the HRRR model's
-  forecast radar for the next ~16 hours, with play/scrub (Iowa Environmental Mesonet tiles)
-- **Weather**: NWS point forecast for the map centre or your GPS: forecast new snow (24/48/72 h),
-  periods with wind, gusts and snow level, and active NWS alerts. The last forecast stays viewable offline
-- **Avalanche history** layer (date, outcome, trigger, size, terrain, weak layer, conditions,
-  and "avalanches near here" when you tap the map). Waiting on a UAC API token for real data.
+  forecast radar for the next ~16 hours, with play/scrub.
+- **Offline maps**: download a zone on Wi-Fi; slope, aspect, exposure, 3D and tap-to-inspect
+  keep working with no signal.
 
-Slope and aspect are computed in the browser from USGS 3DEP elevation (via the free
-AWS Terrain Tiles dataset). That's why they work offline once the zone is downloaded.
+### Plan
+- **Smart route**: tap a start and an end (and optional via points) and an A* search over a
+  ~14 m terrain grid finds a skin track that avoids avalanche terrain, also runouts, or just
+  the fastest line, with penalties for steep skinning and bootpacking.
+- **Route builder**: or draw straight lines yourself; drag/delete points, undo.
+- **Route analysis**: distance, climb, descent, Munter time estimate (from *your* pace if you've
+  recorded or imported tours), steepest ground, an elevation profile shaded by slope angle with a
+  scrubbable cursor, distance in and below avalanche terrain, 30°+ slopes by aspect, and the
+  latest start time to finish by last light.
+- **3D fly-through** of any route or tour: the camera follows the line over 3D terrain with live
+  elevation, slope, aspect and exposure. Grab the map to look around.
+- **GPX import/export** for routes.
+
+### Conditions
+- **Weather**: NWS point forecast for the map centre or your GPS: new snow 24/48/72 h, periods
+  with wind, gusts and snow level, active NWS alerts, sunrise/sunset/last light. Viewable offline.
+- **Avalanche history** layer (date, outcome, trigger, size, terrain, weak layer, conditions).
+  Waiting on a Utah Avalanche Center API token for real data.
+
+### In the field and after
+- **Live recording** with the phone's GPS: time, distance, climb/descent, elevation, speed or
+  vertical rate, slope/aspect and avalanche exposure under you, turnaround countdown.
+- **Tours**: import a Garmin .FIT (or Garmin Connect's *Export Original* .zip) or a GPX.
+  Climbs and runs, heart rate, profile, Munter pace, aspects skied, time in/below avalanche
+  terrain, and a 3D fly-through.
+- **Field notes**: GPS-tagged notes, photos, red flags, snowpit/test results, observations.
+- **Safety check-in**: trip plan and gear check for your contacts, a calendar overdue alert on
+  their phone, daylight warning, and during the trip: turnaround countdown, "I'm out safe",
+  text-my-location, call 911. Setup checklist for iPhone satellite SOS, Find My and Garmin.
+- **Learn**: an evidence-based curriculum with quizzes and field drills. "Before your first
+  tour" is complete; later tracks are outlines for now.
+
+### Privacy
+No accounts, no server, no analytics. Tours, routes, notes and your location stay on your device.
+Map tiles are requested from their providers like any map app; the weather lookup rounds your GPS
+position to ~1 km.
+
+## Data sources
+
+USGS 3DEP elevation (AWS Terrain Tiles), USGS National Map base maps, OpenTopoMap, NWS
+(api.weather.gov), NEXRAD and HRRR via Iowa Environmental Mesonet. Slope, aspect, exposure,
+the terrain filter and smart routing are computed in the browser from the elevation data.
 
 ## Run it locally
 
@@ -53,10 +77,8 @@ npm run dev        # http://localhost:5173
 npm run build      # production build in web/dist
 ```
 
-## Install on your phone
+Pushes to `main` deploy to GitHub Pages via `.github/workflows/deploy.yml`.
 
-Open the hosted URL in Safari, tap **Share → Add to Home Screen**. Then open
-**Offline** and download the zones you ski, while you're on Wi-Fi.
-
-> Planning aid only. Always read the Utah Avalanche Center forecast, carry rescue gear,
-> and make decisions in the field.
+> Planning aid only. The avalanche layers are a terrain model and know nothing about today's
+> snowpack. Always read the Utah Avalanche Center forecast, carry rescue gear, travel with a
+> partner, and make decisions in the field.

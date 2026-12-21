@@ -122,10 +122,34 @@ the home screen, and can cache maps offline. A native app can come later if need
 - [x] Field notes (GPS, photos, red flags, pits, avalanches, weather), on-device storage
 - [x] Learn: "Before your first tour" track complete; snow science lesson 1; other tracks outlined
 - [ ] Learn: write the outlined lessons
-- [ ] Phase 2: route drawing
-- [ ] Phase 3: conditions (done: radar + HRRR forecast precipitation layer, NWS point forecast panel with snow totals and alerts; to do: SNOTEL, SNODAS, UAC danger)
-- [ ] Phase 4: smart planner
-- [ ] Phase 5: field polish
+- [x] Phase 2: route drawing (draw/drag/undo, stats, slope-shaded profile, Munter time from your
+      own pace, exposure along the route, aspects, last-light start time, GPX in/out)
+- [~] Phase 3: conditions (done: radar + HRRR forecast precipitation, NWS forecast with snow
+      totals, alerts and daylight; to do: SNOTEL, SNODAS, UAC danger)
+- [x] Phase 4: smart planner v1 (A* skin track that avoids avalanche terrain / runouts, or fastest)
+- [x] Phase 5: field polish (live GPS recording, 3D mode + fly-through, terrain filter, redesign
+      with iPad/laptop layout, first-launch welcome, new icon)
+
+## 8b. Compared with onX Backcountry (Dec 2026)
+
+| onX Backcountry | Here |
+|---|---|
+| 3D maps, pinch/tilt/rotate | Yes: 3D mode, exaggeration, satellite, touch + trackpad gestures |
+| 3D route fly-through | Yes, for planned routes and recorded/imported tours |
+| Slope angle, aspect, avalanche terrain layers | Yes, plus exposure-to-runout model and terrain filter |
+| Route builder with stats/profile | Yes, plus smart avalanche-avoiding routing |
+| Offline maps | Yes, per zone |
+| Track recording | Yes, live GPS with wake lock |
+| Weather, avalanche forecasts | NWS + radar/HRRR; UAC forecast/danger waiting on API token |
+| Waypoints / markups, sharing with friends | Field notes cover waypoints; sharing is a later idea |
+| 1 m LiDAR terrain | Not yet (10 m 3DEP); see decisions above |
+| Native iOS/Android app | PWA today; see below |
+
+### Path to a native app
+The PWA installs to the home screen and works offline. If App Store presence or background GPS
+(recording with the screen locked) is wanted, wrap the same build with **Capacitor**: add
+`@capacitor/core`, `@capacitor/ios`, and the background-geolocation plugin, point it at
+`web/dist`, and build in Xcode. Needs an Apple Developer account ($99/yr). No code rewrite.
 
 ## 9. Avalanche terrain & exposure model
 
