@@ -339,3 +339,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .runkey { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-bottom: 4px; }
 .runkey i { display: inline-block; width: 16px; height: 4px; border-radius: 2px; margin-right: -6px; }
 .runkey i.lift { background: repeating-linear-gradient(90deg, #b91c1c 0 6px, transparent 6px 8px); }
+
+/* Compass heading cone under the location dot */
+.heading-cone { width: 150px; height: 150px; pointer-events: none; }
+.maplibregl-user-location-dot { z-index: 2; }
+.heading-cone svg { display: block; }
+.view3d.lower { top: calc(288px + env(safe-area-inset-top)); }

@@ -6,7 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './App.css'
 import './theme.css'
 import {
-  CloudSnow, Download, Route as RouteIcon, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
+  CloudSnow, Compass, Download, Route as RouteIcon, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
 } from 'lucide-react'
 import { BASEMAPS, DEFAULT_FILTER, buildStyle } from './lib/layers'
 import { TerrainFilterControls } from './components/TerrainFilter'
@@ -28,6 +28,7 @@ import { RecordCard } from './components/RecordCard'
 import { getRecording, subscribe as subscribeRecorder } from './lib/recorder'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
+import { HeadingCone } from './lib/heading'
 import { RESORT_LAYERS, resortFeatureHTML } from './lib/resorts'
 import { addNotesLayer, loadNotes, setNotesData, type FieldNote } from './lib/notes'
 import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, filterTiles, queryPoint, registerTerrainProtocols, type TerrainFilter } from './lib/terrain'
@@ -49,6 +50,8 @@ export default function App() {
   const mapEl = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MlMap | null>(null)
   const geoRef = useRef<maplibregl.GeolocateControl | null>(null)
+  const coneRef = useRef<HeadingCone | null>(null)
+  const [coneState, setConeState] = useState({ has: false, follow: false })
   const mapClickRef = useRef<MapClick | null>(null)
   const [planStart, setPlanStart] = useState<{ at: [number, number]; n: number } | null>(null)
   const [fly, setFly] = useState<{ samples: RouteSample[]; name: string } | null>(null)
@@ -95,7 +98,6 @@ export default function App() {
       attributionControl: { compact: true },
     })
     mapRef.current = map
-    ;(window as unknown as { __map?: maplibregl.Map }).__map = map // handle for automated UI tests
     map.once('load', () => {
       addAvalancheLayer(map)
       addTourLayer(map)
@@ -111,6 +113,14 @@ export default function App() {
     const geo = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true })
     geoRef.current = geo
     map.addControl(geo, 'top-right')
+    const cone = new HeadingCone(map, geo)
+    coneRef.current = cone
+    cone.onChange = () => setConeState({ has: cone.heading != null, follow: cone.following })
+    // The iPhone compass permission prompt has to come from a tap: hook the locate button.
+    map.getContainer().addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.maplibregl-ctrl-geolocate')) void cone.enable()
+    }, true)
+    geo.on('trackuserlocationstart', () => { void cone.enable() }) // Android: no prompt needed
     map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left')
     installTrackpadGestures(map)
 
@@ -252,10 +262,14 @@ export default function App() {
       {tripStore.active && <TripBanner trip={tripStore.active} onOpen={() => setPanel('safety')} />}
 
       <div className="fab-col">
+        {coneState.has && (
+          <button className={`fab ${coneState.follow ? 'on' : ''}`} onClick={() => coneRef.current?.setFollow(!coneState.follow)}
+            aria-label="Turn the map with my phone" title="Turn the map with my phone"><Compass size={19} /></button>
+        )}
         <button className={`fab ${terrain3d ? 'on' : ''}`} onClick={() => toggle3d(!terrain3d)} aria-label="3D terrain" title="3D terrain">3D</button>
       </div>
       {terrain3d && panel === 'none' && (
-        <div className="view3d glass">
+        <div className={`view3d glass ${coneState.has ? 'lower' : ''}`}>
           <span>Relief</span>
           {[1, 1.4, 2].map((x) => (
             <button key={x} className={exaggeration === x ? 'on' : ''} onClick={() => setExaggeration(x)}>{x}×</button>
@@ -368,7 +382,7 @@ export default function App() {
         <Suspense fallback={<LoadingSheet />}>
         <ToursPanel alpha={runout} notes={notes} openId={tourOpenId}
           onFly={(samples, name) => { setPanel('none'); setFly({ samples, name }) }}
-          onRecordStart={() => { setPanel('none'); geoRef.current?.trigger() }}
+          onRecordStart={() => { setPanel('none'); void coneRef.current?.enable(); geoRef.current?.trigger() }}
           onClose={() => { setPanel('none'); setTourOpenId(null) }}
           onShow={(t) => mapRef.current && showTour(mapRef.current, t)} />
         </Suspense>

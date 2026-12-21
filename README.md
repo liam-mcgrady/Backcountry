@@ -22,6 +22,8 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
 - **Ski resorts**: lifts and named runs (green/blue/black) plus boundaries for Park City (incl. Canyons),
   Deer Valley, Snowbird, Alta, Brighton, Solitude and Utah Olympic Park, from OpenStreetMap. Tap a
   lift or run for its name and type. Labels work offline. Refresh with `python3 scripts/fetch-resorts.py`.
+- **Which way you're facing**: a heading cone on your location dot from the phone's compass (GPS
+  direction of travel as a fallback), and a compass button that turns the map with your phone.
 - **Tap anywhere** for elevation, slope, aspect, exposure and nearby avalanches; start a route there.
 - **Radar & forecast precipitation**: the last hour of NEXRAD radar, then the HRRR model's
   forecast radar for the next ~16 hours, with play/scrub.
