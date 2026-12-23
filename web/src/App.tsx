@@ -61,7 +61,7 @@ export default function App() {
   const [fly, setFly] = useState<{ samples: RouteSample[]; name: string } | null>(null)
   // ?ask=… opens the planner and runs "Ask for a tour plan" with that text (shareable links).
   const askParam = useMemo(() => new URLSearchParams(location.search).get('ask'), [])
-  const [panel, setPanel] = useState<Panel>(askParam != null ? 'plan' : 'none')
+  const [panel, setPanel] = useState<Panel>(askParam != null || new URLSearchParams(location.search).has('route') ? 'plan' : 'none')
   const [basemap, setBasemap] = useState(BASEMAPS[0].id)
   const [slopeOn, setSlopeOn] = useState(true)
   const [slopeOpacity, setSlopeOpacity] = useState(0.55)

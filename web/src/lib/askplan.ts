@@ -4,7 +4,7 @@
 // with the same terrain/exposure model as the rest of the app.
 import { findRoute } from './exposure'
 import { analyseRoute, descentsOf, type Descent, type LngLat, type RouteAnalysis, type RouteSample } from './route'
-import { daylight, type Daylight } from './sun'
+import { clockTime, daylight, type Daylight } from './sun'
 import { findFaces, type Face } from './faces'
 import { fetchPointForecast, type Period, type PointForecast } from './weather'
 
@@ -91,6 +91,12 @@ export type AskRequest = {
   descentRate: number | null
   /** Wants steeper (but still non-avalanche) skiing near the route. */
   fun: boolean
+  /** Requested start and finish, minutes after midnight (finish can be a range). */
+  startMin: number | null
+  endMin: number | null
+  endMaxMin: number | null
+  /** Don't plan past this many hours (from a finish window). */
+  maxHours: number | null
   understood: string[]
 }
 
@@ -137,6 +143,20 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
   else if (/slow|out of shape|unfit|easy pace/.test(t)) { climbRate = 3; understood.push('relaxed pace') }
   if (/good skiers?|strong skiers?|expert skiers?|ski well/.test(t)) { descentRate = 12; understood.push('good skiers') }
 
+  const T = '(noon|midday|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)'
+  const sm = t.match(new RegExp(`(?:start|leave|begin|head(?:ing)? out|go)\\w*\\s*(?:at|around|about|by|near|~)?\\s*${T}`))
+  const em = t.match(new RegExp(`(?:end|finish|done|back|wrap)\\w*\\s*(?:up\\s*)?(?:at|around|about|by|near|~)?\\s*${T}(?:\\s*(?:-|–|to|or)\\s*${T})?`))
+  const startMin = sm ? clockMin(sm[1], false) : null
+  const endMin = em ? clockMin(em[1], true) : null
+  const endMaxMin = em?.[2] ? clockMin(em[2], true) : endMin
+  let maxHours: number | null = null
+  if (startMin != null) understood.push(`start ${fmtMin(startMin)}`)
+  if (endMin != null) understood.push(`finish ${fmtMin(endMin)}${endMaxMin !== endMin ? `–${fmtMin(endMaxMin!)}` : ''}`)
+  if (startMin != null && endMin != null && endMin > startMin) {
+    targetHours = (endMin - startMin) / 60
+    maxHours = ((endMaxMin ?? endMin) - startMin) / 60
+  }
+
   const fun = /good skiers?|strong skiers?|steeper|more fun|\bfun\b|not (?:so |too )?mellow|playful|pitch|faces?\b/.test(t)
   if (fun) understood.push('steeper safe faces where possible')
 
@@ -145,7 +165,28 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
   else if (/today|this morning|now/.test(t)) day = 0
   understood.push(day ? 'tomorrow' : 'today')
 
-  return { text, level, area, maxClimbFt, minClimbFt, maxMiles, wants, day, targetHours, climbRate, descentRate, fun, understood }
+  return { text, level, area, maxClimbFt, minClimbFt, maxMiles, wants, day, targetHours, climbRate, descentRate, fun, startMin, endMin, endMaxMin, maxHours, understood }
+}
+
+/** "noon", "12", "3:30", "4pm" → minutes after midnight. Bare 1–7 o'clock means afternoon. */
+function clockMin(s: string, laterInDay: boolean): number {
+  if (/noon|midday/.test(s)) return 12 * 60
+  const m = s.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/)!
+  let h = Number(m[1]) % 24
+  const min = Number(m[2] ?? 0)
+  if (m[3] === 'pm' && h < 12) h += 12
+  else if (m[3] === 'am' && h === 12) h = 0
+  else if (!m[3] && h >= 1 && h <= (laterInDay ? 9 : 7)) h += 12
+  return h * 60 + min
+}
+const fmtMin = (m: number) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+/** Laps needed to reach the target, without going past the window. */
+function fitLaps(baseH: number, lapH: number, r: AskRequest) {
+  if (!r.targetHours || baseH >= r.targetHours) return 0
+  let n = Math.ceil((r.targetHours - baseH) / lapH)
+  if (r.maxHours != null) while (n > 0 && baseH + n * lapH > r.maxHours + 0.05) n--
+  return n
 }
 
 const LEVEL_RANK: Record<Level, number> = { beginner: 0, intermediate: 1, advanced: 2 }
@@ -270,7 +311,7 @@ export async function planTours(r: AskRequest, alpha: number, defaultClimb: numb
       let laps = 0, lap: Lap | null = null
       if (r.targetHours && baseH < r.targetHours) {
         lap = findLap(S, r.level, climbRate, descentRate)
-        if (lap) laps = Math.ceil((r.targetHours - baseH) / lap.hours)
+        if (lap) laps = fitLaps(baseH, lap.hours, r)
         else { score -= 30; notes.push('No clean section to lap: this tour is shorter than you asked for.') }
         score -= laps * 3
       }
@@ -323,7 +364,7 @@ async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: n
     const exitH = munter(aExit.samples, 0, aExit.samples.length - 1, climbRate, descentRate).downH
     const lapH = lapSkinH + faceSkiH + 2 * LAP_TRANSITION_H
     const baseH = approachH + TRANSITION_H + faceSkiH + LAP_TRANSITION_H + exitH
-    const laps = r.targetHours && baseH < r.targetHours ? Math.ceil((r.targetHours - baseH) / lapH) : 0
+    const laps = fitLaps(baseH, lapH, r)
     const totalH = baseH + laps * lapH
     const notes: string[] = []
     let score = b.score + 25 - laps
@@ -356,7 +397,7 @@ export type Briefing = {
 }
 
 /** Weather, daylight and timing for a tour on the chosen day. */
-export async function briefing(c: Candidate, dayOffset: 0 | 1, now = new Date()): Promise<Briefing> {
+export async function briefing(c: Candidate, dayOffset: 0 | 1, req?: AskRequest | null, now = new Date()): Promise<Briefing> {
   const [lng, lat] = c.tour.trailhead
   const date = new Date(now); date.setDate(date.getDate() + dayOffset); date.setHours(12, 0, 0, 0)
   const light = daylight(lat, lng, date)
@@ -371,7 +412,22 @@ export async function briefing(c: Candidate, dayOffset: 0 | 1, now = new Date())
   // Timing: start after first light (a little later when bitterly cold), be back an hour before sunset.
   const cold = day != null && day.temperature <= 15
   let start: Date | null = null, turnaround: Date | null = null, backBy: Date | null = null
-  if (light.sunrise && light.sunset) {
+  if (req?.startMin != null) {
+    // You picked the start: plan forward from it.
+    start = new Date(date); start.setHours(0, req.startMin, 0, 0)
+    backBy = new Date(start.getTime() + hours * 3.6e6)
+    turnaround = new Date(backBy.getTime() - c.downH * 3.6e6)
+    if (light.sunset) {
+      const ss = light.sunset.getTime()
+      if (backBy.getTime() > ss) flags.push({ level: 'stop', text: `You'd finish after sunset (${clockTime(light.sunset)}). Drop a lap or start earlier, and carry headlamps.` })
+      else if (backBy.getTime() > ss - 45 * 60_000) flags.push({ level: 'warn', text: `Finishing close to sunset (${clockTime(light.sunset)}): it gets cold and dark fast. Headlamps in every pack.` })
+      else flags.push({ level: 'info', text: `Sunset ${clockTime(light.sunset)}: low golden light on the ridges from about ${clockTime(new Date(ss - 45 * 60_000))}. Light fades quickly after that.` })
+    }
+    if (req.endMaxMin != null) {
+      const lim = new Date(date); lim.setHours(0, req.endMaxMin, 0, 0)
+      if (backBy.getTime() > lim.getTime() + 5 * 60_000) flags.push({ level: 'warn', text: `This plan runs past ${clockTime(lim)}.` })
+    }
+  } else if (light.sunrise && light.sunset) {
     backBy = new Date(light.sunset.getTime() - 60 * 60_000)
     start = new Date(light.sunrise.getTime() + (cold ? 60 : 15) * 60_000)
     const descentH = c.downH

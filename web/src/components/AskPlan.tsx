@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Map as MlMap } from 'maplibre-gl'
-import { AlertTriangle, ExternalLink, Info, OctagonAlert, Sparkles } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Info, OctagonAlert, Share2, Sparkles } from 'lucide-react'
+import { routeLink, shareLink } from '../lib/share'
 import { AREA_NAMES, UAC_URL, briefing, parseRequest, planTours, type AskRequest, type Briefing, type Candidate } from '../lib/askplan'
 import { hm, type LngLat } from '../lib/route'
 import { setRouteLine } from '../lib/routeLayer'
@@ -29,17 +30,20 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
   const [results, setResults] = useState<Candidate[] | null>(null)
   const [pick, setPick] = useState(0)
   const [brief, setBrief] = useState<Briefing | null>(null)
+  const reqRef = useRef<AskRequest | null>(null)
+  const [shareMsg, setShareMsg] = useState('')
 
   const show = async (c: Candidate, day: 0 | 1) => {
     setRouteLine(map, c.path, c.analysis.samples)
     fit(c.path)
     setBrief(null)
-    setBrief(await briefing(c, day))
+    setBrief(await briefing(c, day, reqRef.current))
   }
 
   const ask = async (q = text) => {
     if (!q.trim()) return
     const r = parseRequest(q)
+    reqRef.current = r
     setReq(r); setResults(null); setBrief(null); setPick(0)
     try {
       const out = await planTours(r, alpha, climbRate, descentRate, setStatus)
@@ -140,10 +144,10 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
               {brief.day && <p className="small"><b>{brief.day.temperature}°F</b>, {brief.day.shortForecast.toLowerCase()}, wind {brief.day.windSpeed} {brief.day.windDirection}{brief.night ? ` · overnight low ${brief.night.temperature}°F` : ''}</p>}
               {brief.forecastError && <p className="muted small">Weather: {brief.forecastError}</p>}
               <div className="ask-times">
-                <div><span>Sunrise</span><b>{clockTime(brief.light.sunrise)}</b></div>
-                <div><span>Start by</span><b>{clockTime(brief.start)}</b></div>
+                <div><span>{req?.startMin != null ? 'Start' : 'Start by'}</span><b>{clockTime(brief.start)}</b></div>
                 <div><span>Turn around</span><b>{clockTime(brief.turnaround)}</b></div>
                 <div><span>Back by</span><b>{clockTime(brief.backBy)}</b></div>
+                <div><span>{req?.startMin != null ? 'Sunset' : 'Sunrise'}</span><b>{clockTime(req?.startMin != null ? brief.light.sunset : brief.light.sunrise)}</b></div>
               </div>
               {brief.flags.map((f) => (
                 <p key={f.text} className={`small flag ${f.level}`}>
@@ -157,7 +161,17 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
             The avalanche forecast decides the day: if the danger is Considerable or higher, or there are fresh
             wind slabs, stay on the lowest-angle option or go another day. The route comes from a 10 m terrain model; trust what you see on the snow.
           </p>
-          <button className="primary" onClick={() => onUse(c)}>Use this route</button>
+          <div className="row">
+            <button className="primary" onClick={() => onUse(c)}>Use this route</button>
+            <button onClick={async () => {
+              const lapTxt = c.laps ? `, ${c.laps}${c.face ? ' extra face' : ''} lap${c.laps > 1 ? 's' : ''}` : ''
+              const when = brief?.start ? ` Start ${clockTime(brief.start)} at ${c.tour.trailheadName}, back about ${clockTime(brief.backBy)}.` : ` Start: ${c.tour.trailheadName}.`
+              const note = `${(a.distanceM / MI).toFixed(1)} mi, ${Math.round(a.ascentM * FT).toLocaleString()} ft climb${lapTxt}, about ${hm(c.totalH)}.${when}`
+              const res = await shareLink(c.tour.name, `${c.tour.name}: ${note}`, routeLink(c.tour.name, c.path, note))
+              setShareMsg(res === 'copied' ? 'Link copied: paste it into a message.' : '')
+            }}><Share2 size={15} /> Share</button>
+          </div>
+          {shareMsg && <p className="muted small">{shareMsg}</p>}
         </div>
       )}
     </div>

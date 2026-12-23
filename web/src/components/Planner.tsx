@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap } from 'maplibre-gl'
-import { Download, Pencil, Play, Plus, Route as RouteIcon, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
+import { Download, Pencil, Play, Plus, Route as RouteIcon, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
 import { Sheet } from './Sheet'
 import { RouteProfile, sampleReadout } from './RouteProfile'
 import { dbAll, dbDelete, dbPut } from '../lib/db'
@@ -18,6 +18,7 @@ import type { Tour } from '../lib/tour'
 import { clockTime, daylight } from '../lib/sun'
 import { AskPlan } from './AskPlan'
 import { DescentList } from './DescentList'
+import { routeLink, sharedRoute, shareLink } from '../lib/share'
 import type { Candidate } from '../lib/askplan'
 
 const FT = 3.28084
@@ -74,6 +75,19 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
   const pace = usePace()
   const climbRate = pace?.up ?? DEFAULT_CLIMB_RATE
   const descentRate = pace?.down ?? DEFAULT_DESCENT_RATE
+
+  // Opened from a shared link: keep the route and show it.
+  useEffect(() => {
+    const sh = sharedRoute()
+    if (!sh) return
+    const now = new Date().toISOString()
+    const r: PlannedRoute = { id: sh.key, name: sh.name, createdAt: now, updatedAt: now, waypoints: sh.waypoints, notes: sh.note || undefined }
+    dbPut('routes', r).then(() => {
+      setRoutes((all) => [r, ...all.filter((x) => x.id !== r.id)])
+      setRoute(r); setMode('detail'); setTimeout(() => fit(r.waypoints), 600)
+    }).catch(() => {})
+    window.history.replaceState(null, '', location.pathname) // don't re-import on reload
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     dbAll<PlannedRoute>('routes').then((r) => setRoutes(r.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))))
@@ -338,10 +352,17 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
             })()}
           </>
         )}
+        {route.notes && <p className="small route-notes">{route.notes}</p>}
+        {msg && <p className="muted small">{msg}</p>}
         <div className="stack">
           {a && <button className="primary" onClick={() => onFly(a.samples, route.name)}><Play size={16} /> Fly through in 3D</button>}
           <div className="row">
             <button onClick={() => { history.current = []; setMode('draw'); setCursor(null) }}><Pencil size={15} /> Edit</button>
+            <button onClick={async () => {
+              const res = await shareLink(route.name, `${route.name}${a ? `: ${(a.distanceM / MI).toFixed(1)} mi, ${Math.round(a.ascentM * FT).toLocaleString()} ft climb` : ''}${route.notes ? `\n${route.notes}` : ''}`,
+                routeLink(route.name, route.waypoints, route.notes))
+              if (res === 'copied') setMsg('Link copied: paste it into a message.')
+            }}><Share2 size={15} /> Share</button>
             <button onClick={() => downloadFile(new File([routeGPX(route, a)], `${route.name.replace(/[^\w-]+/g, '_')}.gpx`, { type: 'application/gpx+xml' }))}><Download size={15} /> GPX</button>
             <button className="danger" onClick={async () => {
               if (!confirm(`Delete "${route.name}"?`)) return
