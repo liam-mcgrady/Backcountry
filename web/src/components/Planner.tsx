@@ -16,6 +16,8 @@ import { ASPECTS } from '../lib/terrain'
 import { downloadFile } from '../lib/trip'
 import type { Tour } from '../lib/tour'
 import { clockTime, daylight } from '../lib/sun'
+import { AskPlan } from './AskPlan'
+import type { Candidate } from '../lib/askplan'
 
 const FT = 3.28084
 const MI = 1609.34
@@ -45,8 +47,10 @@ function usePace() {
   return pace
 }
 
-export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt }: {
+export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt, ask }: {
   map: MlMap
+  /** Request text to run through Ask for a tour plan straight away (from a ?ask= link). */
+  ask?: string | null
   /** Start a new smart route at this point (from the map's tap popup). */
   startAt?: { at: LngLat; n: number } | null
   active: boolean
@@ -194,6 +198,14 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt 
 
   const openRoute = (r: PlannedRoute) => {
     setRoute(r); setMode('detail'); setCursor(null); fit(r.waypoints)
+  }
+
+  const useCandidate = async (c: Candidate) => {
+    const r = await save({
+      ...newRoute(), name: c.tour.name, via: [c.tour.trailhead, c.tour.dest], avoid: 2, waypoints: c.path,
+      notes: [c.tour.blurb, c.tour.caution, `Start: ${c.tour.trailheadName}`].filter(Boolean).join('\n'),
+    })
+    openRoute(r)
   }
 
   const importGPX = async (f: File) => {
@@ -346,8 +358,9 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt 
         <button onClick={() => fileRef.current?.click()}><Upload size={15} /> Import a GPX route</button>
       </div>
       {msg && <p className="err">{msg}</p>}
+      <AskPlan map={map} alpha={alpha} climbRate={climbRate} descentRate={descentRate} fit={fit} onUse={useCandidate} initial={ask} />
       <p className="muted small">
-        Tap a start and an end: Smart route finds a skin track that keeps out of avalanche terrain (and runouts, if you
+        Or tap a start and an end: Smart route finds a skin track that keeps out of avalanche terrain (and runouts, if you
         choose), using slope, elevation and the exposure model. Or draw straight lines yourself. You'll get distance, climb,
         a time estimate, the slope under every step and the exposure along the line. Then fly through it in 3D.
       </p>

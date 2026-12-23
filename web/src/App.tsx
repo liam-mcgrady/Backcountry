@@ -59,7 +59,9 @@ export default function App() {
   const mapClickRef = useRef<MapClick | null>(null)
   const [planStart, setPlanStart] = useState<{ at: [number, number]; n: number } | null>(null)
   const [fly, setFly] = useState<{ samples: RouteSample[]; name: string } | null>(null)
-  const [panel, setPanel] = useState<Panel>('none')
+  // ?ask=… opens the planner and runs "Ask for a tour plan" with that text (shareable links).
+  const askParam = useMemo(() => new URLSearchParams(location.search).get('ask'), [])
+  const [panel, setPanel] = useState<Panel>(askParam != null ? 'plan' : 'none')
   const [basemap, setBasemap] = useState(BASEMAPS[0].id)
   const [slopeOn, setSlopeOn] = useState(true)
   const [slopeOpacity, setSlopeOpacity] = useState(0.55)
@@ -385,7 +387,7 @@ export default function App() {
       )}
 
       {mapReady && mapRef.current && (
-        <Planner map={mapRef.current} active={panel === 'plan'} alpha={runout} clickRef={mapClickRef} startAt={planStart}
+        <Planner map={mapRef.current} ask={askParam} active={panel === 'plan'} alpha={runout} clickRef={mapClickRef} startAt={planStart}
           onClose={() => setPanel('none')}
           onFly={(samples, name) => { setPanel('none'); setFly({ samples, name }) }} />
       )}
