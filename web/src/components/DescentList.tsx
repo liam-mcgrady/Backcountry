@@ -1,0 +1,39 @@
+import { slopeColorCss, type Descent } from '../lib/route'
+
+const FT = 3.28084, MI = 1609.34
+const EXPO = ['', 'below avalanche terrain', 'in avalanche terrain']
+
+/** Every planned descent, pitch by pitch: ground slope angle, aspect and exposure. */
+export function DescentList({ descents, title, laps, note = true }: { descents: Descent[]; title?: string; laps?: number; note?: boolean }) {
+  if (!descents.length) return <p className="muted small">No downhill stretches over 80 ft on this line.</p>
+  return (
+    <div className="descents">
+      {descents.map((d, k) => (
+        <div key={k} className="descent">
+          <div className="descent-head">
+            <b>{title ?? 'Descent'}{descents.length > 1 ? ` ${k + 1}` : ''}{laps ? ` (×${laps + 1})` : ''}</b>
+            <span>{Math.round(d.dropM * FT).toLocaleString()}′ down · {(d.lengthM / MI).toFixed(2)} mi · max <b style={{ color: slopeColorCss(d.maxSlope) }}>{Math.round(d.maxSlope)}°</b></span>
+          </div>
+          <table className="pitches">
+            <thead><tr><th>Pitch</th><th>Slope</th><th>Max</th><th>Faces</th><th>Length</th></tr></thead>
+            <tbody>
+              {d.pitches.map((p, i) => (
+                <tr key={i} className={p.exposure ? `x${p.exposure}` : ''} title={EXPO[p.exposure]}>
+                  <td>{i + 1}{p.exposure ? (p.exposure === 2 ? ' ⚠' : ' !') : ''}</td>
+                  <td><i className="sw" style={{ background: slopeColorCss(p.avgSlope) }} />{Math.round(p.avgSlope)}°</td>
+                  <td>{Math.round(p.maxSlope)}°</td>
+                  <td>{p.aspect}</td>
+                  <td>{Math.round(p.lengthM * FT).toLocaleString()}′</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      {note && <p className="muted small">
+        Ground slope angle under the line from the 10 m terrain model, top to bottom. Avalanches mostly start on slopes of 30° and
+        up. ! = passes below steeper slopes (runout), ⚠ = in avalanche terrain.
+      </p>}
+    </div>
+  )
+}

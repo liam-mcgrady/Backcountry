@@ -6,7 +6,7 @@ import { Sheet } from './Sheet'
 import { RouteProfile, sampleReadout } from './RouteProfile'
 import { dbAll, dbDelete, dbPut } from '../lib/db'
 import {
-  DEFAULT_CLIMB_RATE, DEFAULT_DESCENT_RATE, analyseRoute, hm, routeGPX, routeLength, waypointsFromGPX,
+  DEFAULT_CLIMB_RATE, DEFAULT_DESCENT_RATE, analyseRoute, descentsOf, isSkinTrack, hm, routeGPX, routeLength, waypointsFromGPX,
   type LngLat, type PlannedRoute, type RouteAnalysis, type RouteSample,
 } from '../lib/route'
 import { setRouteCursor, setRouteLine } from '../lib/routeLayer'
@@ -17,6 +17,7 @@ import { downloadFile } from '../lib/trip'
 import type { Tour } from '../lib/tour'
 import { clockTime, daylight } from '../lib/sun'
 import { AskPlan } from './AskPlan'
+import { DescentList } from './DescentList'
 import type { Candidate } from '../lib/askplan'
 
 const FT = 3.28084
@@ -289,6 +290,11 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
             </div>
             <RouteProfile samples={a.samples} cursor={cursor} onCursor={setCursor} />
             <p className="muted small readout">{cursor != null ? sampleReadout(a.samples[cursor]) : 'Drag across the profile to follow the route on the map. Colour = slope angle of the ground.'}</p>
+            <h3>Descents: slope angle, pitch by pitch</h3>
+            {isSkinTrack(a)
+              ? <><p className="muted small">This line mostly climbs, so the planned descent is skiing it back down.</p>
+                  <DescentList descents={descentsOf(a.samples, { reverse: true })} title="Ski back down" /></>
+              : <DescentList descents={descentsOf(a.samples)} />}
             <h3>Avalanche exposure along the route</h3>
             <div className="expbar">
               <div style={{ flex: a.avalancheM, background: EXPOSURE_LINE_COLORS[2] }} />

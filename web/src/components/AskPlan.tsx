@@ -4,6 +4,7 @@ import { AlertTriangle, ExternalLink, Info, OctagonAlert, Sparkles } from 'lucid
 import { AREA_NAMES, UAC_URL, briefing, parseRequest, planTours, type AskRequest, type Briefing, type Candidate } from '../lib/askplan'
 import { hm, type LngLat } from '../lib/route'
 import { setRouteLine } from '../lib/routeLayer'
+import { DescentList } from './DescentList'
 import { clockTime } from '../lib/sun'
 
 const FT = 3.28084, MI = 1609.34
@@ -95,7 +96,7 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
           <div className="rec-grid">
             <div><b>{(a.distanceM / MI).toFixed(1)}</b><span>mi one way</span></div>
             <div><b>{Math.round(a.ascentM * FT).toLocaleString()}′</b><span>climb</span></div>
-            <div><b>{hm(a.hours)}</b><span>up</span></div>
+            <div><b>{hm(c.totalH)}</b><span>total</span></div>
             <div><b>{a.maxEleM != null ? `${Math.round(a.maxEleM * FT).toLocaleString()}′` : '–'}</b><span>high point</span></div>
           </div>
           <p className={`small ${a.avalancheM + a.exposedM > 0 ? 'red' : 'ok'}`}>
@@ -103,9 +104,19 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
               ? '✓ The route stays out of avalanche terrain and out from under it (model, current runout setting).'
               : '⚠ Part of this route is in or below avalanche terrain.'}
           </p>
+          <p className="small">
+            <b>Time:</b> skin up {hm(c.upH)} · ski down {hm(c.downH)}
+            {c.lap && c.laps > 0 && <> · then <b>{c.laps} lap{c.laps > 1 ? 's' : ''}</b> of the top {Math.round(c.lap.vertM * FT)}′ ({hm(c.lap.hours)} each)</>}
+            {' '}≈ <b>{hm(c.totalH)}</b> with transitions
+            {req?.climbRate || req?.descentRate ? '' : ' (average pace)'}
+          </p>
           {c.notes.map((n) => <p key={n} className="small muted">• {n}</p>)}
           {c.tour.caution && <p className="small"><AlertTriangle size={13} /> {c.tour.caution}</p>}
           <p className="small muted">Start: {c.tour.trailheadName}</p>
+
+          <h4>Descents: slope angle, pitch by pitch</h4>
+          {c.lap && c.laps > 0 && c.lapDescents.length > 0 && <DescentList descents={c.lapDescents} title="Lap run" laps={c.laps - 1} note={false} />}
+          <DescentList descents={c.descents} title={c.laps > 0 ? 'Last run, back to the car' : 'Ski back down'} />
 
           <h4>{req?.day ? 'Tomorrow' : 'Today'}</h4>
           {!brief && <p className="muted small">Loading weather…</p>}

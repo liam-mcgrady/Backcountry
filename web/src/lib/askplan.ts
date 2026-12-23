@@ -3,7 +3,7 @@
 // the device: a keyword parser and a small catalog of known tours, routed and checked
 // with the same terrain/exposure model as the rest of the app.
 import { findRoute } from './exposure'
-import { analyseRoute, type LngLat, type RouteAnalysis } from './route'
+import { analyseRoute, descentsOf, type Descent, type LngLat, type RouteAnalysis, type RouteSample } from './route'
 import { daylight, type Daylight } from './sun'
 import { fetchPointForecast, type Period, type PointForecast } from './weather'
 
@@ -83,6 +83,11 @@ export type AskRequest = {
   maxMiles: number | null
   wants: ('lake' | 'trees' | 'meadow' | 'views')[]
   day: 0 | 1
+  /** Wanted length of the whole outing, hours (laps are added to reach it). */
+  targetHours: number | null
+  /** Munter rates if the request says how fit / good the group is. */
+  climbRate: number | null
+  descentRate: number | null
   understood: string[]
 }
 
@@ -118,12 +123,23 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
   if (/view|summit|peak|ridge/.test(t)) wants.push('views')
   if (wants.length) understood.push(`wants ${wants.join(', ')}`)
 
+  let targetHours: number | null = null
+  const hrs = t.match(/(\d+(?:\.\d+)?)\s*(?:-|to)?\s*(\d+(?:\.\d+)?)?\s*(?:h|hr|hrs|hour|hours)\b/)
+  if (hrs) { targetHours = Number(hrs[1]); understood.push(`at least ${targetHours} h out`) }
+  else if (/half.?day/.test(t)) { targetHours = 3.5; understood.push('half a day') }
+  else if (/full.?day|all.?day/.test(t)) { targetHours = 6; understood.push('a full day') }
+
+  let climbRate: number | null = null, descentRate: number | null = null
+  if (/fit|good shape|in shape|aerobic|strong|fast/.test(t)) { climbRate = 5; understood.push('fit group (faster climbing)') }
+  else if (/slow|out of shape|unfit|easy pace/.test(t)) { climbRate = 3; understood.push('relaxed pace') }
+  if (/good skiers?|strong skiers?|expert skiers?|ski well/.test(t)) { descentRate = 12; understood.push('good skiers') }
+
   let day: 0 | 1 = now.getHours() >= 15 ? 1 : 0
   if (/tomorrow|tmr|tmrw/.test(t)) day = 1
   else if (/today|this morning|now/.test(t)) day = 0
   understood.push(day ? 'tomorrow' : 'today')
 
-  return { text, level, area, maxClimbFt, minClimbFt, maxMiles, wants, day, understood }
+  return { text, level, area, maxClimbFt, minClimbFt, maxMiles, wants, day, targetHours, climbRate, descentRate, understood }
 }
 
 const LEVEL_RANK: Record<Level, number> = { beginner: 0, intermediate: 1, advanced: 2 }
@@ -142,18 +158,77 @@ function preScore(c: CatalogTour, r: AskRequest) {
   return s
 }
 
+export type Lap = {
+  /** Lap section of the path: indices into analysis.samples, bottom → top. */
+  from: number
+  to: number
+  vertM: number
+  lengthM: number
+  hours: number
+}
+
 export type Candidate = {
   tour: CatalogTour
   path: LngLat[]
   analysis: RouteAnalysis
   score: number
   notes: string[]
+  /** Time for the basic out-and-back (skin up, transition, ski down), hours. */
+  upH: number
+  downH: number
+  baseH: number
+  /** Extra laps to reach the requested time. */
+  laps: number
+  lap: Lap | null
+  totalH: number
+  /** Ski descents: the run back down the route, and the lap run if lapping. */
+  descents: Descent[]
+  lapDescents: Descent[]
+}
+
+const TRANSITION_H = 10 / 60
+const LAP_TRANSITION_H = 7 / 60
+
+/** Munter time for a stretch of samples: climbing it, and skiing it back down. */
+function munter(samples: RouteSample[], i: number, j: number, climb: number, descend: number) {
+  let up = 0
+  for (let k = i + 1; k <= j; k++) {
+    const dz = (samples[k].ele ?? 0) - (samples[k - 1].ele ?? 0)
+    if (dz > 0) up += dz
+  }
+  const units = (samples[j].d - samples[i].d) / 1000 + up / 100
+  return { upH: units / climb, downH: units / descend, vertM: up }
+}
+
+/**
+ * The best stretch to lap: below the high point, out of avalanche terrain and runouts,
+ * under 30° for beginner requests, up to ~180 m of vertical.
+ */
+function findLap(samples: RouteSample[], level: Level, climb: number, descend: number): Lap | null {
+  const cap = level === 'beginner' ? 30 : level === 'intermediate' ? 35 : 90
+  const ok = (s: RouteSample) => s.exposure === 0 && (s.slope ?? 0) < cap && s.ele != null
+  let best: Lap | null = null
+  // Try each clean high point as the top, walk down the track while it stays clean.
+  for (let top = samples.length - 1; top > 0; top--) {
+    if (!ok(samples[top])) continue
+    let bot = top
+    while (bot > 0 && ok(samples[bot - 1]) && (samples[top].ele! - samples[bot - 1].ele!) < 180) bot--
+    const vert = samples[top].ele! - samples[bot].ele!
+    if (vert < 40) continue
+    if (!best || vert > best.vertM + 10) {
+      const m = munter(samples, bot, top, climb, descend)
+      best = { from: bot, to: top, vertM: vert, lengthM: samples[top].d - samples[bot].d, hours: m.upH + m.downH + 2 * LAP_TRANSITION_H }
+    }
+    top = bot // skip past this clean stretch
+  }
+  return best
 }
 
 const FT = 3.28084, MI = 1609.34
 
 /** Route the best catalog matches with the exposure-avoiding router and rank them. */
-export async function planTours(r: AskRequest, alpha: number, climbRate: number, descentRate: number, onProgress?: (s: string) => void) {
+export async function planTours(r: AskRequest, alpha: number, defaultClimb: number, defaultDescent: number, onProgress?: (s: string) => void) {
+  const climbRate = r.climbRate ?? defaultClimb, descentRate = r.descentRate ?? defaultDescent
   const pool = CATALOG.map((c) => ({ c, s: preScore(c, r) })).filter((x) => x.s > -60).sort((a, b) => b.s - a.s).slice(0, 4)
   const out: Candidate[] = []
   for (const { c, s } of pool) {
@@ -166,12 +241,26 @@ export async function planTours(r: AskRequest, alpha: number, climbRate: number,
       const climbFt = a.ascentM * FT, miles = a.distanceM / MI
       if (a.avalancheM > 0) { score -= 60 + (a.avalancheM / 50); notes.push(`${Math.round(a.avalancheM * FT)} ft of the route is in avalanche terrain.`) }
       if (a.exposedM > 0) { score -= 20 + (a.exposedM / 100); notes.push(`${Math.round(a.exposedM * FT)} ft passes below avalanche terrain (runout).`) }
-      if (r.level === 'beginner' && a.avalancheM + a.exposedM > 0) score -= 40
+      if (r.level === 'beginner' && a.avalancheM + a.exposedM > 0) score -= 30 + a.avalancheM / 5 + a.exposedM / 15
       if (r.maxClimbFt != null && climbFt > r.maxClimbFt * 1.15) { score -= (climbFt - r.maxClimbFt) / 40; notes.push(`More climbing than you asked for (${Math.round(climbFt).toLocaleString()} ft).`) }
       if (r.minClimbFt != null && climbFt < r.minClimbFt) score -= (r.minClimbFt - climbFt) / 60
       if (r.maxMiles != null && miles > r.maxMiles * 1.15) { score -= (miles - r.maxMiles) * 15; notes.push(`Longer than you asked for (${miles.toFixed(1)} mi).`) }
       if (a.maxSlope != null && a.maxSlope >= 30) notes.push(`Steepest step on the skin track: ${Math.round(a.maxSlope)}°.`)
-      out.push({ tour: c, path: res.path, analysis: a, score, notes })
+      const S = a.samples
+      const m = munter(S, 0, S.length - 1, climbRate, descentRate)
+      const baseH = m.upH + m.downH + TRANSITION_H
+      let laps = 0, lap: Lap | null = null
+      if (r.targetHours && baseH < r.targetHours) {
+        lap = findLap(S, r.level, climbRate, descentRate)
+        if (lap) laps = Math.ceil((r.targetHours - baseH) / lap.hours)
+        else { score -= 30; notes.push('No clean section to lap: this tour is shorter than you asked for.') }
+        score -= laps * 3
+      }
+      const totalH = baseH + (lap ? laps * lap.hours : 0)
+      if (r.targetHours && totalH > r.targetHours * 1.6) { score -= (totalH - r.targetHours) * 10; notes.push(`Longer than you asked for (about ${totalH.toFixed(1)} h).`) }
+      const descents = descentsOf(S, { reverse: true })
+      const lapDescents = lap ? descentsOf(S.slice(lap.from, lap.to + 1), { reverse: true }) : []
+      out.push({ tour: c, path: res.path, analysis: a, score, notes, upH: m.upH, downH: m.downH, baseH, laps, lap, totalH, descents, lapDescents })
     } catch {
       // no route found (e.g. destination boxed in by terrain): skip it
     }
@@ -204,14 +293,14 @@ export async function briefing(c: Candidate, dayOffset: 0 | 1, now = new Date())
   const night = forecast?.periods.find((p) => !p.isDaytime && new Date(p.end).toLocaleDateString('en-CA') === ymd) ?? null
 
   const flags: Briefing['flags'] = []
-  const hours = c.analysis.hours
+  const hours = c.totalH
   // Timing: start after first light (a little later when bitterly cold), be back an hour before sunset.
   const cold = day != null && day.temperature <= 15
   let start: Date | null = null, turnaround: Date | null = null, backBy: Date | null = null
   if (light.sunrise && light.sunset) {
     backBy = new Date(light.sunset.getTime() - 60 * 60_000)
     start = new Date(light.sunrise.getTime() + (cold ? 60 : 15) * 60_000)
-    const descentH = (c.analysis.distanceM / 1000 + c.analysis.descentM / 100) / c.analysis.descentRate
+    const descentH = c.downH
     turnaround = new Date(backBy.getTime() - descentH * 3.6e6)
     const latestStart = new Date(backBy.getTime() - hours * 3.6e6 - 30 * 60_000)
     if (latestStart < start) flags.push({ level: 'stop', text: 'This tour takes longer than the usable daylight. Pick a shorter one.' })

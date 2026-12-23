@@ -180,3 +180,104 @@ export function hm(hours: number) {
   const m = Math.round(hours * 60)
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
+
+export type Pitch = {
+  /** Distance along the descent where the pitch starts / ends, m. */
+  fromM: number
+  toM: number
+  lengthM: number
+  dropM: number
+  avgSlope: number
+  maxSlope: number
+  /** Direction the slope faces (most common aspect). */
+  aspect: string
+  /** Worst avalanche exposure on the pitch: 0 clear, 1 runout, 2 avalanche terrain. */
+  exposure: number
+}
+
+export type Descent = {
+  lengthM: number
+  dropM: number
+  topEleM: number
+  bottomEleM: number
+  avgSlope: number
+  maxSlope: number
+  pitches: Pitch[]
+}
+
+const BANDS = [20, 25, 30, 35, 40]
+const band = (s: number) => BANDS.findIndex((b) => s < b) === -1 ? BANDS.length : BANDS.findIndex((b) => s < b)
+
+/**
+ * Every downhill stretch you'd ski on this line (in the direction given), split into pitches
+ * of similar steepness, with ground slope angle, aspect and exposure for each.
+ * `reverse`: ski the line from its end back to its start (an out-and-back skin track).
+ */
+export function descentsOf(samples: RouteSample[], { reverse = false, minDropM = 25 } = {}): Descent[] {
+  if (samples.length < 3) return []
+  const total = samples.at(-1)!.d
+  const seq = (reverse ? [...samples].reverse() : samples).map((s) => ({ ...s, d: reverse ? total - s.d : s.d }))
+  // Smooth elevation a little so DEM noise doesn't split runs.
+  const ele = seq.map((_, i) => {
+    let sum = 0, n = 0
+    for (let k = Math.max(0, i - 2); k <= Math.min(seq.length - 1, i + 2); k++) if (seq[k].ele != null) { sum += seq[k].ele!; n++ }
+    return n ? sum / n : 0
+  })
+  // Turning points with 15 m hysteresis: alternate highs and lows.
+  const turns: number[] = [0]
+  let dir = 0, ext = 0
+  for (let i = 1; i < seq.length; i++) {
+    if (dir >= 0 && ele[i] > ele[ext]) ext = i
+    if (dir <= 0 && ele[i] < ele[ext]) ext = i
+    if (dir >= 0 && ele[ext] - ele[i] > 15) { if (dir > 0 || ext > 0) turns.push(ext); dir = -1; ext = i }
+    else if (dir <= 0 && ele[i] - ele[ext] > 15) { if (dir < 0) turns.push(ext); dir = 1; ext = i }
+  }
+  turns.push(seq.length - 1)
+  const out: Descent[] = []
+  for (let t = 1; t < turns.length; t++) {
+    const a = turns[t - 1], b = turns[t]
+    if (ele[a] - ele[b] < minDropM) continue
+    const part = seq.slice(a, b + 1)
+    // Pitches: runs of the same steepness band, short runs (< 60 m) merged into the previous one.
+    const runs: { i: number; j: number; band: number }[] = []
+    for (let i = 0; i < part.length; i++) {
+      const bd = band(part[i].slope ?? 0)
+      const last = runs.at(-1)
+      if (last && last.band === bd) last.j = i
+      else runs.push({ i, j: i, band: bd })
+    }
+    const merged: typeof runs = []
+    for (const r of runs) {
+      const last = merged.at(-1)
+      if (last && (part[r.j].d - part[r.i].d < 60 || part[last.j].d - part[last.i].d < 60)) {
+        last.j = r.j
+        if (part[r.j].d - part[r.i].d >= 60) last.band = Math.max(last.band, r.band)
+      } else merged.push({ ...r })
+    }
+    const pitches: Pitch[] = merged.map((r) => {
+      const ps = part.slice(r.i, r.j + 1)
+      const slopes = ps.map((p) => p.slope ?? 0)
+      let sx = 0, sy = 0
+      for (const p of ps) if (p.aspect != null) { sx += Math.sin(p.aspect * Math.PI / 180); sy += Math.cos(p.aspect * Math.PI / 180) }
+      const asp = (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360
+      const i0 = a + r.i, j0 = a + r.j
+      return {
+        fromM: ps[0].d - part[0].d, toM: ps.at(-1)!.d - part[0].d, lengthM: ps.at(-1)!.d - ps[0].d,
+        dropM: Math.max(0, ele[i0] - ele[j0]),
+        avgSlope: slopes.reduce((s, x) => s + x, 0) / slopes.length,
+        maxSlope: Math.max(...slopes),
+        aspect: aspectName(asp),
+        exposure: Math.max(...ps.map((p) => p.exposure)),
+      }
+    }).filter((p) => p.lengthM > 0)
+    const slopes = part.map((p) => p.slope ?? 0)
+    out.push({
+      lengthM: part.at(-1)!.d - part[0].d, dropM: ele[a] - ele[b], topEleM: ele[a], bottomEleM: ele[b],
+      avgSlope: slopes.reduce((s, x) => s + x, 0) / slopes.length, maxSlope: Math.max(...slopes), pitches,
+    })
+  }
+  return out
+}
+
+/** A skin track mostly climbs: then the planned descent is skiing it back down. */
+export const isSkinTrack = (a: RouteAnalysis) => a.ascentM > a.descentM * 2
