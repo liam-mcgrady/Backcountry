@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Map as MlMap } from 'maplibre-gl'
-import { AlertTriangle, ExternalLink, Info, OctagonAlert, Share2, Sparkles } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Info, OctagonAlert, Play, Share2, Sparkles } from 'lucide-react'
 import { routeLink, shareLink } from '../lib/share'
 import { AREA_NAMES, UAC_URL, briefing, parseRequest, planTours, type AskRequest, type Briefing, type Candidate } from '../lib/askplan'
-import { hm, type LngLat } from '../lib/route'
+import { hm, type LngLat, type RouteSample } from '../lib/route'
 import { setRouteLine } from '../lib/routeLayer'
 import { DescentList } from './DescentList'
 import { clockTime } from '../lib/sun'
@@ -15,7 +15,8 @@ const EXAMPLES = [
   'Long day in Big Cottonwood with views',
 ]
 
-export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initial }: {
+export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initial, onFly }: {
+  onFly: (samples: RouteSample[], name: string, opts?: { times?: number[]; startAt?: Date | null }) => void
   initial?: string | null
   map: MlMap
   alpha: number
@@ -161,8 +162,11 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
             The avalanche forecast decides the day: if the danger is Considerable or higher, or there are fresh
             wind slabs, stay on the lowest-angle option or go another day. The route comes from a 10 m terrain model; trust what you see on the snow.
           </p>
+          <button className="primary" onClick={() => onFly(c.itinerary.samples, c.tour.name, { times: c.itinerary.times, startAt: brief?.start ?? null })}>
+            <Play size={16} /> Play the day through
+          </button>
           <div className="row">
-            <button className="primary" onClick={() => onUse(c)}>Use this route</button>
+            <button onClick={() => onUse(c)}>Use this route</button>
             <button onClick={async () => {
               const lapTxt = c.laps ? `, ${c.laps}${c.face ? ' extra face' : ''} lap${c.laps > 1 ? 's' : ''}` : ''
               const when = brief?.start ? ` Start ${clockTime(brief.start)} at ${c.tour.trailheadName}, back about ${clockTime(brief.backBy)}.` : ` Start: ${c.tour.trailheadName}.`

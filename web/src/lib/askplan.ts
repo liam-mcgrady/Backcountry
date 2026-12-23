@@ -233,6 +233,37 @@ export type Candidate = {
   lapDescents: Descent[]
   /** Steeper-face plan: skin to the top of a safe face, lap it, ski out. */
   face?: FacePlan
+  /** Every leg of the day in order with expected times. */
+  itinerary: Itinerary
+}
+
+/** The whole day as one line with expected times: for playing the plan through. */
+export type Itinerary = { samples: RouteSample[]; times: number[] }
+
+type Leg = { samples: RouteSample[]; mode: 'up' | 'down' }
+
+/** Join legs into one line; Munter time per step (climb or ski rate) plus transitions between legs. */
+export function buildItinerary(legs: Leg[], climb: number, descend: number, transitionS = 480): Itinerary {
+  const samples: RouteSample[] = [], times: number[] = []
+  let d = 0, t = 0
+  legs.forEach((leg, k) => {
+    if (!leg.samples.length) return
+    if (k && samples.length) { t += transitionS; samples.push({ ...samples.at(-1)! }); times.push(t) }
+    leg.samples.forEach((s, i) => {
+      if (i) {
+        const p = leg.samples[i - 1]
+        const dd = Math.abs(s.d - p.d)
+        const dz = (s.ele ?? 0) - (p.ele ?? 0)
+        d += dd
+        t += leg.mode === 'up'
+          ? ((dd / 1000 + Math.max(0, dz) / 100) / climb) * 3600
+          : ((dd / 1000 + Math.max(0, -dz) / 100) / descend) * 3600
+      } else if (samples.length) return // first point repeats the previous leg's last
+      samples.push({ ...s, d })
+      times.push(t)
+    })
+  })
+  return { samples, times }
 }
 
 export type FacePlan = {
@@ -319,7 +350,15 @@ export async function planTours(r: AskRequest, alpha: number, defaultClimb: numb
       if (r.targetHours && totalH > r.targetHours * 1.6) { score -= (totalH - r.targetHours) * 10; notes.push(`Longer than you asked for (about ${totalH.toFixed(1)} h).`) }
       const descents = descentsOf(S, { reverse: true })
       const lapDescents = lap ? descentsOf(S.slice(lap.from, lap.to + 1), { reverse: true }) : []
-      out.push({ tour: c, path: res.path, analysis: a, score, notes, upH: m.upH, downH: m.downH, baseH, laps, lap, totalH, descents, lapDescents })
+      const rev = (x: RouteSample[]) => [...x].reverse()
+      const legs: Leg[] = [{ samples: S, mode: 'up' }]
+      if (lap) for (let k = 0; k < laps; k++) {
+        const sec = S.slice(lap.from, lap.to + 1)
+        legs.push({ samples: rev(sec), mode: 'down' }, { samples: sec, mode: 'up' })
+      }
+      legs.push({ samples: rev(S), mode: 'down' })
+      const itinerary = buildItinerary(legs, climbRate, descentRate)
+      out.push({ tour: c, path: res.path, analysis: a, score, notes, upH: m.upH, downH: m.downH, baseH, laps, lap, totalH, descents, lapDescents, itinerary })
     } catch {
       // no route found (e.g. destination boxed in by terrain): skip it
     }
@@ -358,7 +397,8 @@ async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: n
     ])
     const avyM = a.avalancheM + aSkin.avalancheM, runM = a.exposedM + aSkin.exposedM
     if (r.level === 'beginner' && avyM > 0) continue
-    const approachH = pathUp(await analyseRoute(approach.path, alpha, climbRate, descentRate), climbRate)
+    const aApp = await analyseRoute(approach.path, alpha, climbRate, descentRate)
+    const approachH = pathUp(aApp, climbRate)
     const faceSkiH = (face.lengthM / 1000 + face.vertM / 100) / descentRate
     const lapSkinH = pathUp(aSkin, climbRate)
     const exitH = munter(aExit.samples, 0, aExit.samples.length - 1, climbRate, descentRate).downH
@@ -378,6 +418,11 @@ async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: n
       descents: descentsOf(aExit.samples, { reverse: true }),
       lapDescents: descentsOf(aFace.samples),
       face: { face, approachH, faceSkiH, lapSkinH, exitH, skinBack: skin.path },
+      itinerary: buildItinerary([
+        { samples: aApp.samples, mode: 'up' }, { samples: aFace.samples, mode: 'down' },
+        ...Array.from({ length: laps }, () => [{ samples: aSkin.samples, mode: 'up' as const }, { samples: aFace.samples, mode: 'down' as const }]).flat(),
+        { samples: [...aExit.samples].reverse(), mode: 'down' },
+      ], climbRate, descentRate),
     }
   }
   return null

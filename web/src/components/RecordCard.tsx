@@ -7,6 +7,23 @@ import { dbPut } from '../lib/db'
 import { aspectName, queryPoint } from '../lib/terrain'
 import { exposureAt, type ExposureClass } from '../lib/exposure'
 import { turnaroundDate, type TripPlan } from '../lib/trip'
+import { alertLevel, alertText, alertsEnabled, announce, setAlertsEnabled, subscribeAlerts, unlockAudio } from '../lib/alerts'
+import { Volume2, VolumeX } from 'lucide-react'
+
+/** Avalanche alert status and controls. */
+function AlertBar() {
+  const lv = useSyncExternalStore(subscribeAlerts, alertLevel)
+  const on = useSyncExternalStore(subscribeAlerts, alertsEnabled)
+  return (
+    <div className={`alertbar l${lv ?? 0}`}>
+      <span>{lv == null ? 'Avalanche alerts: waiting for GPS…' : alertText(lv)}</span>
+      <button className="link" onClick={() => { unlockAudio(); announce(3) }}>Test</button>
+      <button className="link" onClick={() => setAlertsEnabled(!on)} aria-label={on ? 'Mute alerts' : 'Turn alerts on'}>
+        {on ? <Volume2 size={17} /> : <VolumeX size={17} />}
+      </button>
+    </div>
+  )
+}
 
 const MPH = 2.23694
 const EXPOSURE_TAG: Record<ExposureClass, { text: string; cls: string }> = {
@@ -117,6 +134,7 @@ export function RecordCard({ map, alpha, trip, onFinished }: {
         </div>
         <div><b>{ft(s.descentM).toLocaleString()}′</b><span>descended</span></div>
       </div>
+      <AlertBar />
       {here && (
         <div className={`rec-here ${here.cls != null ? EXPOSURE_TAG[here.cls].cls : ''}`}>
           Here: <b>{here.slope.toFixed(0)}° {aspectName(here.aspect)}</b>
@@ -164,7 +182,7 @@ export function RecordStart({ onStart }: { onStart: () => void }) {
         GPS: {fix ? <b>±{Math.round(fix.acc)} m</b> : err || 'finding you…'}
         {fix && fix.acc > 25 ? ' (wait for under ±25 m for a clean track)' : ''}
       </p>
-      <button className="primary" onClick={() => { R.start(); onStart() }}>● Start recording</button>
+      <button className="primary" onClick={() => { unlockAudio(); R.start(); onStart() }}>● Start recording</button>
       <p className="muted small">
         Your track stays on this phone. It isn't uploaded or shared with anyone.{' '}
         {R.NATIVE

@@ -142,3 +142,15 @@ table.pitches .sw { display: inline-block; width: 9px; height: 9px; border-radiu
 table.pitches tr.x1 td { background: #fff7e6; }
 table.pitches tr.x2 td { background: #fdecec; color: var(--bad); font-weight: 600; }
 .route-notes { white-space: pre-line; background: var(--surface-2); border-radius: 10px; padding: 8px 10px; margin: 6px 0; }
+.fly-clock { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 4px; }
+.fly-clock b { font-size: 22px; letter-spacing: -0.02em; }
+.fly-clock span { font-size: 12.5px; color: var(--ink-2); }
+.alertbar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; font-weight: 700; font-size: 14px; margin: 6px 0; background: #e8f1e4; color: #1d4d1a; }
+.alertbar span { flex: 1; }
+.alertbar .link { display: inline-flex; align-items: center; color: inherit; font-weight: 600; }
+.alertbar.l1 { background: #fff4d6; color: #7a4b00; }
+.alertbar.l2 { background: #ffe6cc; color: #8a3b00; }
+.alertbar.l3 { background: #d61928; color: #fff; animation: alertpulse 1s ease-in-out 3; }
+@keyframes alertpulse { 50% { transform: scale(1.03); } }
+.fab.field { background: var(--accent); color: #fff; }
+.fab.field.on { background: #d61928; color: #fff; }

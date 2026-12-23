@@ -8,6 +8,7 @@
 // that is drawn straight across when you come back.
 
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { checkFix, resetAlerts } from './alerts'
 import type { BackgroundGeolocationPlugin } from '@capacitor-community/background-geolocation'
 import type { TrackPoint } from './activity'
 import { distanceM } from './avalanches'
@@ -118,6 +119,7 @@ async function onPosition(pos: Pos) {
   error = ''
   if (!rec || rec.status !== 'recording') return emit()
   if (accuracy > MAX_ACCURACY_M) return emit()
+  void checkFix(lng, lat, accuracy) // audible avalanche-terrain alerts
   const prev = rec.points.at(-1)
   if (prev) {
     const step = distanceM(prev.lat, prev.lng, lat, lng)
@@ -201,6 +203,7 @@ export function coolDown() {
 }
 
 export function start() {
+  resetAlerts()
   rec = { id: crypto.randomUUID(), status: 'recording', startedAt: Date.now(), pausedMs: 0, pausedAt: null, points: [], gaps: 0 }
   startWatch()
   lockScreen()

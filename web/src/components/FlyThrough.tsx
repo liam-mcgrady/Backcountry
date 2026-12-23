@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Map as MlMap } from 'maplibre-gl'
 import { Pause, Play, RotateCcw, X } from 'lucide-react'
 import { RouteProfile } from './RouteProfile'
@@ -8,8 +8,8 @@ import { aspectName, queryPoint } from '../lib/terrain'
 
 const FT = 3.28084
 const MI = 1609.34
-const SPEEDS = [0.5, 1, 2, 4]
-const BASE_MPS = 70 // route metres per second at 1×
+/** Playback rates: minutes of the tour per second of playback. */
+const SPEEDS = [1, 2, 4, 8]
 const LOOK_AHEAD_M = 300
 
 function bearingDeg(a: { lng: number; lat: number }, b: { lng: number; lat: number }) {
@@ -30,20 +30,51 @@ function at(samples: RouteSample[], d: number): { i: number; lng: number; lat: n
   return { i: f < 0.5 ? lo : hi, lng: a.lng + (b.lng - a.lng) * f, lat: a.lat + (b.lat - a.lat) * f }
 }
 
+/** Expected time at each sample (s): Munter pace, climbing vs skiing by the slope of each step. */
+export function munterTimes(samples: RouteSample[], climb = 4, descend = 10): number[] {
+  const t = [0]
+  for (let i = 1; i < samples.length; i++) {
+    const dd = samples[i].d - samples[i - 1].d
+    const dz = (samples[i].ele ?? 0) - (samples[i - 1].ele ?? 0)
+    t.push(t[i - 1] + (dz > 0 ? (dd / 1000 + dz / 100) / climb : (dd / 1000 - dz / 100) / descend) * 3600)
+  }
+  return t
+}
+
+/** Distance along the line and sample index at tour time t. */
+function distAt(samples: RouteSample[], times: number[], t: number) {
+  let lo = 0, hi = times.length - 1
+  if (t <= 0) return 0
+  if (t >= times[hi]) return samples[hi].d
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (times[m] <= t) lo = m; else hi = m }
+  const f = (t - times[lo]) / Math.max(1e-6, times[hi] - times[lo])
+  return samples[lo].d + (samples[hi].d - samples[lo].d) * f
+}
+
+const fmtDur = (s: number) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m` }
+
 /**
  * Fly the camera along a route or tour over 3D terrain, like watching it from a helicopter
  * following you. Drag the map to look around (it pauses); press play to carry on.
  */
-export function FlyThrough({ map, samples, name, onClose, ensure3d }: {
+export function FlyThrough({ map, samples, name, onClose, ensure3d, times: givenTimes, startAt }: {
   map: MlMap
   samples: RouteSample[]
   name: string
+  /** Expected time at each sample, s (defaults to Munter pace). */
+  times?: number[]
+  /** Clock time the tour starts, to show expected times of day. */
+  startAt?: Date | null
   onClose: () => void
   ensure3d: () => void
 }) {
   const [playing, setPlaying] = useState(true)
   const [speed, setSpeed] = useState(1)
   const [d, setD] = useState(0)
+  const times = useMemo(() => givenTimes && givenTimes.length === samples.length ? givenTimes : munterTimes(samples), [givenTimes, samples])
+  const totalT = times.at(-1) ?? 0
+  const tRef = useRef(0)
+  const [t, setT] = useState(0)
   const [here, setHere] = useState<{ slope: number; aspect: number } | null>(null)
   const dRef = useRef(0)
   const bearingRef = useRef<number | null>(null)
@@ -82,9 +113,12 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d }: {
       if (now - t0 < startDelay) { last = now; return }
       const dt = Math.min(0.25, (now - last) / 1000)
       last = now
-      let nd = dRef.current + dt * BASE_MPS * speed
-      if (nd >= total) { nd = total; setPlaying(false) }
+      let nt = tRef.current + dt * 60 * speed
+      if (nt >= totalT) { nt = totalT; setPlaying(false) }
+      tRef.current = nt
+      const nd = distAt(samples, times, nt)
       dRef.current = nd
+      setT(nt)
       const p = at(samples, nd)
       const ahead = at(samples, Math.min(total, nd + LOOK_AHEAD_M))
       const behind = at(samples, Math.max(0, nd - 50))
@@ -100,7 +134,7 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d }: {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [playing, speed, samples, total, map])
+  }, [playing, speed, samples, total, totalT, times, map])
 
   // Slope and aspect under the cursor (a few times a second).
   useEffect(() => {
@@ -115,11 +149,16 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d }: {
     if (i == null) return
     setPlaying(false)
     dRef.current = samples[i].d
+    tRef.current = times[i]; setT(times[i])
     setD(samples[i].d)
     map.easeTo({ center: [samples[i].lng, samples[i].lat], duration: 300 })
     setRouteCursor(map, samples[i])
   }
 
+  // What you're doing right now: climbing, skiing or a transition stop.
+  const k = Math.max(0, Math.min(times.length - 2, times.findIndex((x) => x > t) - 1))
+  const dz = (samples[k + 1]?.ele ?? 0) - (samples[k]?.ele ?? 0)
+  const phase = samples[k + 1] && samples[k + 1].d === samples[k].d ? 'transition' : dz > 0.3 ? 'skinning up' : dz < -0.3 ? 'skiing down' : 'flat'
   const exp = ['Clear of avalanche terrain', 'Below avalanche terrain', 'In avalanche terrain'][s?.exposure ?? 0]
   return (
     <div className="flycard glass-light">
@@ -132,21 +171,25 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d }: {
         <div><b>{s?.ele != null ? Math.round(s.ele * FT).toLocaleString() + '′' : '–'}</b><span>elevation</span></div>
         <div><b>{here ? `${here.slope.toFixed(0)}° ${aspectName(here.aspect)}` : '–'}</b><span>slope here</span></div>
       </div>
+      <div className="fly-clock">
+        <b>{startAt ? new Date(startAt.getTime() + t * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : fmtDur(t)}</b>
+        <span>{startAt ? `${fmtDur(t)} in · ` : ''}{phase} · finish {startAt ? new Date(startAt.getTime() + totalT * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : `at ${fmtDur(totalT)}`}</span>
+      </div>
       <div className={`fly-exp e${s?.exposure ?? 0}`}>{exp}</div>
       <RouteProfile samples={samples} cursor={cur.i} onCursor={seek} />
       <div className="fly-actions">
         <button className="play" onClick={() => {
-          if (dRef.current >= total) { dRef.current = 0; setD(0) }
+          if (tRef.current >= totalT) { dRef.current = 0; tRef.current = 0; setD(0); setT(0) }
           bearingRef.current = null
           setPlaying(!playing)
         }} aria-label={playing ? 'Pause' : 'Play'}>
-          {playing ? <Pause size={18} /> : d >= total ? <RotateCcw size={18} /> : <Play size={18} />}
+          {playing ? <Pause size={18} /> : t >= totalT ? <RotateCcw size={18} /> : <Play size={18} />}
         </button>
         <div className="seg">
-          {SPEEDS.map((x) => <button key={x} className={x === speed ? 'on' : ''} onClick={() => setSpeed(x)}>{x}×</button>)}
+          {SPEEDS.map((x) => <button key={x} className={x === speed ? 'on' : ''} onClick={() => setSpeed(x)}>{x * 60}×</button>)}
         </div>
       </div>
-      <p className="muted small fly-hint">Drag, pinch or twist the map to look around (pauses). Drag along the profile to jump.</p>
+      <p className="muted small fly-hint">Plays at the expected pace: slow on the climbs, quick on the descents, with stops for transitions. Drag the map to look around (pauses); drag along the profile to jump.</p>
     </div>
   )
 }

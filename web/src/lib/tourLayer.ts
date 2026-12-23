@@ -3,7 +3,7 @@
 import type { GeoJSONSource, LngLatBoundsLike, Map as MlMap } from 'maplibre-gl'
 import type { Tour } from './tour'
 
-export const EXPOSURE_LINE_COLORS = ['#1e8f4e', '#ff8c00', '#d61928'] // clear, exposed, in avalanche terrain
+export const EXPOSURE_LINE_COLORS = ['#1f5bff', '#ff8c00', '#e0102a'] // clear (vivid blue: stands out on green topo), exposed, in avalanche terrain
 
 export function addTourLayer(map: MlMap) {
   if (map.getSource('tour')) return

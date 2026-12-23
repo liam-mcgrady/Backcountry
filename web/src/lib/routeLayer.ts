@@ -9,22 +9,28 @@ export function addRouteLayer(map: MlMap) {
   if (map.getSource('route')) return
   map.addSource('route', { type: 'geojson', data: empty() })
   map.addSource('route-cursor', { type: 'geojson', data: empty() })
+  // Dark outline + white casing + bold colour: stands out on topo, satellite and the slope layers.
+  map.addLayer({
+    id: 'route-outline', type: 'line', source: 'route',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#0b1220', 'line-opacity': 0.6, 'line-blur': 1, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 10, 14, 15, 17, 22] },
+  })
   map.addLayer({
     id: 'route-casing', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.95 },
+    paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 7, 14, 11, 17, 16] },
   })
   map.addLayer({
     id: 'route-line', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
-      'line-width': 4.5,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 6.5, 17, 10],
       'line-color': ['match', ['get', 'cls'], 2, EXPOSURE_LINE_COLORS[2], 1, EXPOSURE_LINE_COLORS[1], 0, EXPOSURE_LINE_COLORS[0], '#2563eb'],
     },
   })
   map.addLayer({
     id: 'route-cursor', type: 'circle', source: 'route-cursor',
-    paint: { 'circle-radius': 7, 'circle-color': '#0f172a', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 },
+    paint: { 'circle-radius': 9, 'circle-color': '#0f172a', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3.5 },
   })
 }
 

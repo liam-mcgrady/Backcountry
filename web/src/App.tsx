@@ -7,7 +7,7 @@ import './App.css'
 import './theme.css'
 import './theme-trail.css'
 import {
-  CloudSnow, Compass, Download, Route as RouteIcon, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
+  CloudSnow, Compass, Download, Navigation, Route as RouteIcon, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
 } from 'lucide-react'
 import { BASEMAPS, DEFAULT_FILTER, buildStyle } from './lib/layers'
 import { TerrainFilterControls } from './components/TerrainFilter'
@@ -26,7 +26,8 @@ import { FlyThrough } from './components/FlyThrough'
 import { addRouteLayer } from './lib/routeLayer'
 import type { RouteSample } from './lib/route'
 import { RecordCard } from './components/RecordCard'
-import { getRecording, subscribe as subscribeRecorder } from './lib/recorder'
+import { getRecording, subscribe as subscribeRecorder, start as startRecording } from './lib/recorder'
+import { setAlertAlpha, unlockAudio } from './lib/alerts'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
 import { SosSheet } from './components/SosSheet'
@@ -58,7 +59,7 @@ export default function App() {
   const [coneState, setConeState] = useState({ has: false, follow: false })
   const mapClickRef = useRef<MapClick | null>(null)
   const [planStart, setPlanStart] = useState<{ at: [number, number]; n: number } | null>(null)
-  const [fly, setFly] = useState<{ samples: RouteSample[]; name: string } | null>(null)
+  const [fly, setFly] = useState<{ samples: RouteSample[]; name: string; times?: number[]; startAt?: Date | null } | null>(null)
   // ?ask=… opens the planner and runs "Ask for a tour plan" with that text (shareable links).
   const askParam = useMemo(() => new URLSearchParams(location.search).get('ask'), [])
   const [panel, setPanel] = useState<Panel>(askParam != null || new URLSearchParams(location.search).has('route') ? 'plan' : 'none')
@@ -67,6 +68,7 @@ export default function App() {
   const [slopeOpacity, setSlopeOpacity] = useState(0.55)
   const [aspectOn, setAspectOn] = useState(false)
   const [exposureOn, setExposureOn] = useState(false)
+  const [fieldOn, setFieldOn] = useState(false)
   const [runout, setRunout] = useState<number>(DEFAULT_RUNOUT.alpha)
   const runoutRef = useRef(runout)
   runoutRef.current = runout
@@ -79,6 +81,45 @@ export default function App() {
   const [filter, setFilter] = useState<TerrainFilter>(DEFAULT_FILTER)
   const [tourOpenId, setTourOpenId] = useState<string | null>(null)
   const recording = useSyncExternalStore(subscribeRecorder, getRecording)
+  useEffect(() => { setAlertAlpha(runout) }, [runout])
+  // Keep the screen on in field mode: a locked iPhone stops GPS and sound for web pages.
+  const wakeRef = useRef<{ release: () => Promise<void> } | null>(null)
+  const keepAwake = async (on: boolean) => {
+    try {
+      if (!on) { await wakeRef.current?.release(); wakeRef.current = null; return }
+      const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock
+      wakeRef.current = (await wl?.request('screen')) ?? null
+    } catch { /* not supported: the phone may sleep */ }
+  }
+  useEffect(() => {
+    // The lock drops when the app is hidden; take it again on return.
+    const back = () => { if (fieldOn && document.visibilityState === 'visible') void keepAwake(true) }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [fieldOn]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Field mode (one tap, so iPhone allows sound, GPS and compass): record the tour, show
+   * avalanche terrain, follow me heading-up and call out avalanche terrain out loud.
+   */
+  const startField = () => {
+    const map = mapRef.current, geo = geoRef.current, cone = coneRef.current
+    unlockAudio()
+    void cone?.enable()
+    setExposureOn(true)
+    setSlopeOn(false) // one clear overlay in the field: avalanche terrain and runouts
+    setPanel('none')
+    if (!getRecording()) startRecording()
+    const dot = document.querySelector('.maplibregl-user-location-dot')
+    if (geo && !dot) geo.trigger()
+    setTimeout(() => {
+      cone?.setFollow(true)
+      if (map && map.getZoom() < 15) map.easeTo({ zoom: 15.5, pitch: 45, duration: 800 })
+    }, dot ? 0 : 1500)
+    setFieldOn(true)
+    void keepAwake(true)
+  }
+  const stopField = () => { void keepAwake(false); coneRef.current?.setFollow(false); mapRef.current?.easeTo({ pitch: 0, duration: 500 }); setFieldOn(false) }
   const [online, setOnline] = useState(navigator.onLine)
   const [mapReady, setMapReady] = useState(false)
   const tripStore = useActiveTrip()
@@ -280,6 +321,10 @@ export default function App() {
       {tripStore.active && <TripBanner trip={tripStore.active} onOpen={() => setPanel('safety')} />}
 
       <div className="fab-col">
+        <button className={`fab field ${fieldOn ? 'on' : ''}`} onClick={() => (fieldOn ? stopField() : startField())}
+          aria-label={fieldOn ? 'Leave field mode' : 'Field mode: record, follow me and alert in avalanche terrain'} title="Field mode">
+          <Navigation size={19} />
+        </button>
         {coneState.has && (
           <button className={`fab ${coneState.follow ? 'on' : ''}`} onClick={() => coneRef.current?.setFollow(!coneState.follow)}
             aria-label="Turn the map with my phone" title="Turn the map with my phone"><Compass size={19} /></button>
@@ -382,14 +427,14 @@ export default function App() {
         <SkiFrom map={mapRef.current} at={skiAt} alpha={runout} parking={parking} onClose={() => setSkiAt(null)} />
       )}
       {fly && mapRef.current && (
-        <FlyThrough map={mapRef.current} samples={fly.samples} name={fly.name} onClose={() => setFly(null)}
+        <FlyThrough map={mapRef.current} samples={fly.samples} name={fly.name} times={fly.times} startAt={fly.startAt} onClose={() => setFly(null)}
           ensure3d={() => { if (!terrain3d) toggle3d(true) }} />
       )}
 
       {mapReady && mapRef.current && (
         <Planner map={mapRef.current} ask={askParam} active={panel === 'plan'} alpha={runout} clickRef={mapClickRef} startAt={planStart}
           onClose={() => setPanel('none')}
-          onFly={(samples, name) => { setPanel('none'); setFly({ samples, name }) }} />
+          onFly={(samples, name, opts) => { setPanel('none'); setFly({ samples, name, ...opts }) }} />
       )}
 
       {panel === 'weather' && (

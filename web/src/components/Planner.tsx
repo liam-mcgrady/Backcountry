@@ -59,7 +59,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
   alpha: number
   clickRef: MutableRefObject<MapClick | null>
   onClose: () => void
-  onFly: (samples: RouteSample[], name: string) => void
+  onFly: (samples: RouteSample[], name: string, opts?: { times?: number[]; startAt?: Date | null }) => void
 }) {
   const [routes, setRoutes] = useState<PlannedRoute[]>([])
   const [mode, setMode] = useState<Mode>('list')
@@ -385,7 +385,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
         <button onClick={() => fileRef.current?.click()}><Upload size={15} /> Import a GPX route</button>
       </div>
       {msg && <p className="err">{msg}</p>}
-      <AskPlan map={map} alpha={alpha} climbRate={climbRate} descentRate={descentRate} fit={fit} onUse={useCandidate} initial={ask} />
+      <AskPlan map={map} onFly={onFly} alpha={alpha} climbRate={climbRate} descentRate={descentRate} fit={fit} onUse={useCandidate} initial={ask} />
       <p className="muted small">
         Or tap a start and an end: Smart route finds a skin track that keeps out of avalanche terrain (and runouts, if you
         choose), using slope, elevation and the exposure model. Or draw straight lines yourself. You'll get distance, climb,
