@@ -104,19 +104,34 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
               ? '✓ The route stays out of avalanche terrain and out from under it (model, current runout setting).'
               : '⚠ Part of this route is in or below avalanche terrain.'}
           </p>
+          {c.face ? (
+            <>
+              <p className="small">
+                <b>Face:</b> {Math.round(c.face.face.vertM * FT)}′ of fall line, averaging <b>{Math.round(c.face.face.avgSlope)}°</b> (max {Math.round(c.face.face.maxSlope)}°), facing {c.face.face.aspect}.
+                No 30°+ ground within ~130 ft and no avalanche terrain above it in the model.
+              </p>
+              <p className="small">
+                <b>Time:</b> skin to the top {hm(c.face.approachH)} · ski the face {hm(c.face.faceSkiH)}
+                {c.laps > 0 && <> · then <b>{c.laps} more lap{c.laps > 1 ? 's' : ''}</b> ({hm(c.face.lapSkinH)} back up each)</>}
+                {' '}· ski out {hm(c.face.exitH)} ≈ <b>{hm(c.totalH)}</b> with transitions
+              </p>
+            </>
+          ) : (
           <p className="small">
-            <b>Time:</b> skin up {hm(c.upH)} · ski down {hm(c.downH)}
-            {c.lap && c.laps > 0 && <> · then <b>{c.laps} lap{c.laps > 1 ? 's' : ''}</b> of the top {Math.round(c.lap.vertM * FT)}′ ({hm(c.lap.hours)} each)</>}
-            {' '}≈ <b>{hm(c.totalH)}</b> with transitions
-            {req?.climbRate || req?.descentRate ? '' : ' (average pace)'}
-          </p>
+              <b>Time:</b> skin up {hm(c.upH)} · ski down {hm(c.downH)}
+              {c.lap && c.laps > 0 && <> · then <b>{c.laps} lap{c.laps > 1 ? 's' : ''}</b> of the top {Math.round(c.lap.vertM * FT)}′ ({hm(c.lap.hours)} each)</>}
+              {' '}≈ <b>{hm(c.totalH)}</b> with transitions
+              {req?.climbRate || req?.descentRate ? '' : ' (average pace)'}
+            </p>
+          )}
           {c.notes.map((n) => <p key={n} className="small muted">• {n}</p>)}
           {c.tour.caution && <p className="small"><AlertTriangle size={13} /> {c.tour.caution}</p>}
           <p className="small muted">Start: {c.tour.trailheadName}</p>
 
           <h4>Descents: slope angle, pitch by pitch</h4>
-          {c.lap && c.laps > 0 && c.lapDescents.length > 0 && <DescentList descents={c.lapDescents} title="Lap run" laps={c.laps - 1} note={false} />}
-          <DescentList descents={c.descents} title={c.laps > 0 ? 'Last run, back to the car' : 'Ski back down'} />
+          {c.face && <DescentList descents={c.lapDescents} title="Face run" laps={c.laps} note={false} />}
+          {!c.face && c.lap && c.laps > 0 && c.lapDescents.length > 0 && <DescentList descents={c.lapDescents} title="Lap run" laps={c.laps - 1} note={false} />}
+          <DescentList descents={c.descents} title={c.face || c.laps > 0 ? 'Last run, back to the car' : 'Ski back down'} />
 
           <h4>{req?.day ? 'Tomorrow' : 'Today'}</h4>
           {!brief && <p className="muted small">Loading weather…</p>}

@@ -203,7 +203,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
 
   const useCandidate = async (c: Candidate) => {
     const r = await save({
-      ...newRoute(), name: c.tour.name, via: [c.tour.trailhead, c.tour.dest], avoid: 2, waypoints: c.path,
+      ...newRoute(), name: c.tour.name, ...(c.face ? {} : { via: [c.tour.trailhead, c.tour.dest], avoid: 2 as const }), waypoints: c.path,
       notes: [c.tour.blurb, c.tour.caution, `Start: ${c.tour.trailheadName}`].filter(Boolean).join('\n'),
     })
     openRoute(r)

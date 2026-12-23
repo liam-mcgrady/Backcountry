@@ -5,6 +5,7 @@
 import { findRoute } from './exposure'
 import { analyseRoute, descentsOf, type Descent, type LngLat, type RouteAnalysis, type RouteSample } from './route'
 import { daylight, type Daylight } from './sun'
+import { findFaces, type Face } from './faces'
 import { fetchPointForecast, type Period, type PointForecast } from './weather'
 
 export type Level = 'beginner' | 'intermediate' | 'advanced'
@@ -88,6 +89,8 @@ export type AskRequest = {
   /** Munter rates if the request says how fit / good the group is. */
   climbRate: number | null
   descentRate: number | null
+  /** Wants steeper (but still non-avalanche) skiing near the route. */
+  fun: boolean
   understood: string[]
 }
 
@@ -134,12 +137,15 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
   else if (/slow|out of shape|unfit|easy pace/.test(t)) { climbRate = 3; understood.push('relaxed pace') }
   if (/good skiers?|strong skiers?|expert skiers?|ski well/.test(t)) { descentRate = 12; understood.push('good skiers') }
 
+  const fun = /good skiers?|strong skiers?|steeper|more fun|\bfun\b|not (?:so |too )?mellow|playful|pitch|faces?\b/.test(t)
+  if (fun) understood.push('steeper safe faces where possible')
+
   let day: 0 | 1 = now.getHours() >= 15 ? 1 : 0
   if (/tomorrow|tmr|tmrw/.test(t)) day = 1
   else if (/today|this morning|now/.test(t)) day = 0
   understood.push(day ? 'tomorrow' : 'today')
 
-  return { text, level, area, maxClimbFt, minClimbFt, maxMiles, wants, day, targetHours, climbRate, descentRate, understood }
+  return { text, level, area, maxClimbFt, minClimbFt, maxMiles, wants, day, targetHours, climbRate, descentRate, fun, understood }
 }
 
 const LEVEL_RANK: Record<Level, number> = { beginner: 0, intermediate: 1, advanced: 2 }
@@ -184,6 +190,18 @@ export type Candidate = {
   /** Ski descents: the run back down the route, and the lap run if lapping. */
   descents: Descent[]
   lapDescents: Descent[]
+  /** Steeper-face plan: skin to the top of a safe face, lap it, ski out. */
+  face?: FacePlan
+}
+
+export type FacePlan = {
+  face: Face
+  approachH: number
+  faceSkiH: number
+  lapSkinH: number
+  exitH: number
+  /** Skin track from the bottom of the face back to its top. */
+  skinBack: LngLat[]
 }
 
 const TRANSITION_H = 10 / 60
@@ -265,7 +283,63 @@ export async function planTours(r: AskRequest, alpha: number, defaultClimb: numb
       // no route found (e.g. destination boxed in by terrain): skip it
     }
   }
+  if (r.fun) {
+    const base = [...out].sort((a, b) => b.score - a.score).slice(0, 2)
+    for (const b of base) {
+      onProgress?.(`Looking for steeper safe faces near ${b.tour.name}…`)
+      try {
+        const v = await facePlan(b, r, alpha, climbRate, descentRate)
+        if (v) out.push(v)
+      } catch { /* no face plan for this tour */ }
+    }
+  }
   return out.sort((a, b) => b.score - a.score)
+}
+
+const pathUp = (a: RouteAnalysis, climb: number) => munter(a.samples, 0, a.samples.length - 1, climb, 1).upH
+
+/** Build the steeper-face variant of a tour: approach, face laps, exit. */
+async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: number, descentRate: number): Promise<Candidate | null> {
+  const faces = await findFaces(b.path, alpha, { maxSlope: r.level === 'advanced' ? 45 : 30, radiusM: 1000 })
+  for (const face of faces) {
+    const [approach, skin, exit] = await Promise.all([
+      findRoute({ alpha, from: b.tour.trailhead, to: face.top, avoid: 2 }),
+      findRoute({ alpha, from: face.bottom, to: face.top, avoid: 2 }),
+      findRoute({ alpha, from: b.tour.trailhead, to: face.bottom, avoid: 2 }),
+    ])
+    const exitDown = [...exit.path].reverse()
+    const display: LngLat[] = [...approach.path, ...face.line.slice(1), ...exitDown.slice(1)]
+    const [a, aSkin, aFace, aExit] = await Promise.all([
+      analyseRoute(display, alpha, climbRate, descentRate),
+      analyseRoute(skin.path, alpha, climbRate, descentRate),
+      analyseRoute(face.line, alpha, climbRate, descentRate),
+      analyseRoute(exit.path, alpha, climbRate, descentRate),
+    ])
+    const avyM = a.avalancheM + aSkin.avalancheM, runM = a.exposedM + aSkin.exposedM
+    if (r.level === 'beginner' && avyM > 0) continue
+    const approachH = pathUp(await analyseRoute(approach.path, alpha, climbRate, descentRate), climbRate)
+    const faceSkiH = (face.lengthM / 1000 + face.vertM / 100) / descentRate
+    const lapSkinH = pathUp(aSkin, climbRate)
+    const exitH = munter(aExit.samples, 0, aExit.samples.length - 1, climbRate, descentRate).downH
+    const lapH = lapSkinH + faceSkiH + 2 * LAP_TRANSITION_H
+    const baseH = approachH + TRANSITION_H + faceSkiH + LAP_TRANSITION_H + exitH
+    const laps = r.targetHours && baseH < r.targetHours ? Math.ceil((r.targetHours - baseH) / lapH) : 0
+    const totalH = baseH + laps * lapH
+    const notes: string[] = []
+    let score = b.score + 25 - laps
+    if (avyM > 0) { score -= 60 + avyM / 5; notes.push(`${Math.round(avyM * FT)} ft in avalanche terrain.`) }
+    if (runM > 0) { score -= 20 + runM / 15; notes.push(`${Math.round(runM * FT)} ft passes below avalanche terrain (runout).`) }
+    if (r.targetHours && totalH > r.targetHours * 1.6) score -= (totalH - r.targetHours) * 10
+    return {
+      tour: { ...b.tour, id: `${b.tour.id}-face`, name: `${b.tour.name}: steeper laps` },
+      path: display, analysis: a, score, notes,
+      upH: approachH, downH: exitH, baseH, laps, lap: null, totalH,
+      descents: descentsOf(aExit.samples, { reverse: true }),
+      lapDescents: descentsOf(aFace.samples),
+      face: { face, approachH, faceSkiH, lapSkinH, exitH, skinBack: skin.path },
+    }
+  }
+  return null
 }
 
 export type Briefing = {
