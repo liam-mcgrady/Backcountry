@@ -28,6 +28,7 @@ import type { RouteSample } from './lib/route'
 import { RecordCard } from './components/RecordCard'
 import { getRecording, subscribe as subscribeRecorder, start as startRecording } from './lib/recorder'
 import { setAlertAlpha, unlockAudio } from './lib/alerts'
+import { savePasted } from './lib/avyforecast'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
 import { SosSheet } from './components/SosSheet'
@@ -62,7 +63,16 @@ export default function App() {
   const [fly, setFly] = useState<{ samples: RouteSample[]; name: string; times?: number[]; startAt?: Date | null } | null>(null)
   // ?ask=… opens the planner and runs "Ask for a tour plan" with that text (shareable links).
   const askParam = useMemo(() => new URLSearchParams(location.search).get('ask'), [])
-  const [panel, setPanel] = useState<Panel>(askParam != null || new URLSearchParams(location.search).has('route') ? 'plan' : 'none')
+  // ?forecast=<text>: today's avalanche forecast sent in (e.g. by the iPhone Shortcut from the UAC page).
+  const forecastIn = useMemo(() => {
+    const q = new URLSearchParams(location.search), f = q.get('forecast')
+    if (!f) return false
+    savePasted(f)
+    q.delete('forecast')
+    window.history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '') + location.hash)
+    return true
+  }, [])
+  const [panel, setPanel] = useState<Panel>(askParam != null || forecastIn || new URLSearchParams(location.search).has('route') ? 'plan' : 'none')
   const [basemap, setBasemap] = useState(BASEMAPS[0].id)
   const [slopeOn, setSlopeOn] = useState(true)
   const [slopeOpacity, setSlopeOpacity] = useState(0.55)

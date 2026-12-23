@@ -139,6 +139,13 @@ export function parseForecast(text: string, source: AvyForecast['source'], date 
   }
   // Overall: the highest rating said about danger (or the highest band).
   let overall = bands.reduce((m, b) => Math.max(m, b.rating), -1)
+  // "The avalanche danger is MODERATE", "CONSIDERABLE avalanche danger": the forecast's own words,
+  // so a whole web page (with its danger-scale legend) doesn't read as Extreme.
+  if (overall < 0) {
+    for (const m of t.matchAll(/\bdanger (?:is|remains|rises to|will be|of)\s+(low|moderate|considerable|high|extreme)\b|\b(low|moderate|considerable|high|extreme)\s+(?:avalanche\s+)?danger\b|\bforecast\b[^.]{0,60}\bis\s+(low|moderate|considerable|high|extreme)\b/gi)) {
+      overall = Math.max(overall, ratingOf(m[1] ?? m[2] ?? m[3]))
+    }
+  }
   if (overall < 0) {
     for (const m of t.matchAll(/\b(low|moderate|considerable|high|extreme)\b/gi)) {
       const near = t.slice(Math.max(0, m.index! - 60), m.index! + 60)
@@ -168,7 +175,7 @@ export function parseForecast(text: string, source: AvyForecast['source'], date 
     kind,
     aspects: p.aspects.size ? ASPECTS.filter((a) => p.aspects.has(a)) : [...ASPECTS],
     bands: p.bands.size ? (['low', 'mid', 'upper'] as Band[]).filter((b) => p.bands.has(b)) : ['low', 'mid', 'upper'],
-    steepOnly: kind === 'loose-dry' || p.steep && kind !== 'persistent',
+    steepOnly: kind === 'loose-dry', // slabs count from 25° even when the text says "steep"
   }))
 
   return {
