@@ -7,6 +7,7 @@ import { analyseRoute, descentsOf, type Descent, type LngLat, type RouteAnalysis
 import { clockTime, daylight, type Daylight } from './sun'
 import { findFaces, type Face } from './faces'
 import { fetchPointForecast, type Period, type PointForecast } from './weather'
+import { alignRoute, bandOf, forecastRules, type Alignment, type AvyForecast } from './avyforecast'
 
 export type Level = 'beginner' | 'intermediate' | 'advanced'
 export type Area = 'bcc' | 'brighton' | 'lcc' | 'millcreek' | 'parkcity'
@@ -97,6 +98,8 @@ export type AskRequest = {
   endMaxMin: number | null
   /** Don't plan past this many hours (from a finish window). */
   maxHours: number | null
+  /** Only tours from this trailhead (its name), from the filters. */
+  from?: string | null
   understood: string[]
 }
 
@@ -192,8 +195,12 @@ function fitLaps(baseH: number, lapH: number, r: AskRequest) {
 const LEVEL_RANK: Record<Level, number> = { beginner: 0, intermediate: 1, advanced: 2 }
 
 /** Quick pre-score from the catalog alone, before routing. */
+/** Trailheads in the catalog, for the "Start from" filter. */
+export const TRAILHEADS = [...new Map(CATALOG.map((c) => [c.trailheadName, { name: c.trailheadName, area: c.area, at: c.trailhead }])).values()]
+
 function preScore(c: CatalogTour, r: AskRequest) {
   let s = 0
+  if (r.from && c.trailheadName !== r.from) return -1000
   if (r.area) s += c.area === r.area || c.alsoIn?.includes(r.area) ? 40 : -100
   const diff = LEVEL_RANK[c.level] - LEVEL_RANK[r.level]
   s += diff > 0 ? -35 * diff : diff < 0 ? -8 : 25
@@ -235,6 +242,8 @@ export type Candidate = {
   face?: FacePlan
   /** Every leg of the day in order with expected times. */
   itinerary: Itinerary
+  /** How it lines up with today's avalanche forecast (when there is one). */
+  align?: Alignment
 }
 
 /** The whole day as one line with expected times: for playing the plan through. */
@@ -317,7 +326,9 @@ function findLap(samples: RouteSample[], level: Level, climb: number, descend: n
 const FT = 3.28084, MI = 1609.34
 
 /** Route the best catalog matches with the exposure-avoiding router and rank them. */
-export async function planTours(r: AskRequest, alpha: number, defaultClimb: number, defaultDescent: number, onProgress?: (s: string) => void) {
+export async function planTours(r: AskRequest, alpha0: number, defaultClimb: number, defaultDescent: number, onProgress?: (s: string) => void, fc: AvyForecast | null = null) {
+  const rules = forecastRules(fc)
+  const alpha = alpha0 + rules.alphaBump
   const climbRate = r.climbRate ?? defaultClimb, descentRate = r.descentRate ?? defaultDescent
   const pool = CATALOG.map((c) => ({ c, s: preScore(c, r) })).filter((x) => x.s > -60).sort((a, b) => b.s - a.s).slice(0, 4)
   const out: Candidate[] = []
@@ -358,17 +369,24 @@ export async function planTours(r: AskRequest, alpha: number, defaultClimb: numb
       }
       legs.push({ samples: rev(S), mode: 'down' })
       const itinerary = buildItinerary(legs, climbRate, descentRate)
-      out.push({ tour: c, path: res.path, analysis: a, score, notes, upH: m.upH, downH: m.downH, baseH, laps, lap, totalH, descents, lapDescents, itinerary })
+      let align: Alignment | undefined
+      if (fc) {
+        const skied = [...(lap ? rev(S.slice(lap.from, lap.to + 1)) : []), ...rev(S)]
+        align = alignRoute(fc, S, skied, { runoutM: a.exposedM })
+        score -= align.penalty
+      }
+      out.push({ tour: c, path: res.path, analysis: a, score, notes, upH: m.upH, downH: m.downH, baseH, laps, lap, totalH, descents, lapDescents, itinerary, align })
     } catch {
       // no route found (e.g. destination boxed in by terrain): skip it
     }
   }
-  if (r.fun) {
+  if (r.fun && !rules.allowFaces) onProgress?.('No steeper faces today: the forecast danger is too high.')
+  if (r.fun && rules.allowFaces) {
     const base = [...out].sort((a, b) => b.score - a.score).slice(0, 2)
     for (const b of base) {
       onProgress?.(`Looking for steeper safe faces near ${b.tour.name}…`)
       try {
-        const v = await facePlan(b, r, alpha, climbRate, descentRate)
+        const v = await facePlan(b, r, alpha, climbRate, descentRate, fc, rules.faceMax)
         if (v) out.push(v)
       } catch { /* no face plan for this tour */ }
     }
@@ -379,9 +397,16 @@ export async function planTours(r: AskRequest, alpha: number, defaultClimb: numb
 const pathUp = (a: RouteAnalysis, climb: number) => munter(a.samples, 0, a.samples.length - 1, climb, 1).upH
 
 /** Build the steeper-face variant of a tour: approach, face laps, exit. */
-async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: number, descentRate: number): Promise<Candidate | null> {
-  const faces = await findFaces(b.path, alpha, { maxSlope: r.level === 'advanced' ? 45 : 30, radiusM: 1000 })
+async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: number, descentRate: number, fc: AvyForecast | null, faceMax: number): Promise<Candidate | null> {
+  const faces = await findFaces(b.path, alpha, { maxSlope: r.level === 'advanced' ? 45 : faceMax, radiusM: 1000 })
   for (const face of faces) {
+    // Skip faces on today's problem aspects at their elevation (the forecast's "where").
+    if (fc) {
+      const aLine = await analyseRoute(face.line, alpha, climbRate, descentRate)
+      const topFt = Math.max(...aLine.samples.map((s) => s.ele ?? 0)) * 3.28084
+      if (fc.problems.some((p) => !p.steepOnly && p.aspects.includes(face.aspect as never) && p.bands.includes(bandOf(topFt)))) continue
+      if (fc.prefer.lowAngle && face.maxSlope >= 30) continue
+    }
     const [approach, skin, exit] = await Promise.all([
       findRoute({ alpha, from: b.tour.trailhead, to: face.top, avoid: 2 }),
       findRoute({ alpha, from: face.bottom, to: face.top, avoid: 2 }),
@@ -411,7 +436,14 @@ async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: n
     if (avyM > 0) { score -= 60 + avyM / 5; notes.push(`${Math.round(avyM * FT)} ft in avalanche terrain.`) }
     if (runM > 0) { score -= 20 + runM / 15; notes.push(`${Math.round(runM * FT)} ft passes below avalanche terrain (runout).`) }
     if (r.targetHours && totalH > r.targetHours * 1.6) score -= (totalH - r.targetHours) * 10
+    let align: Alignment | undefined
+    if (fc) {
+      align = alignRoute(fc, a.samples, [...aFace.samples, ...[...aExit.samples].reverse()], { faceAspect: face.aspect, faceMaxSlope: face.maxSlope, runoutM: runM })
+      if (align.faceBad) continue // this face is on one of today's problem slopes: try the next
+      score -= align.penalty
+    }
     return {
+      align,
       tour: { ...b.tour, id: `${b.tour.id}-face`, name: `${b.tour.name}: steeper laps` },
       path: display, analysis: a, score, notes,
       upH: approachH, downH: exitH, baseH, laps, lap: null, totalH,

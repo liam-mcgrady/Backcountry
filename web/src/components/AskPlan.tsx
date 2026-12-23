@@ -2,14 +2,89 @@ import { useEffect, useRef, useState } from 'react'
 import type { Map as MlMap } from 'maplibre-gl'
 import { AlertTriangle, ExternalLink, Info, OctagonAlert, Play, Share2, Sparkles } from 'lucide-react'
 import { routeLink, shareLink } from '../lib/share'
-import { AREA_NAMES, UAC_URL, briefing, parseRequest, planTours, type AskRequest, type Briefing, type Candidate } from '../lib/askplan'
+import { AREA_NAMES, TRAILHEADS, UAC_URL, briefing, parseRequest, planTours, type Area, type AskRequest, type Briefing, type Candidate, type Level } from '../lib/askplan'
+import { PROBLEM_NAMES, RATING_COLORS, RATING_NAMES, clearPasted, loadForecast, savePasted, type AvyForecast } from '../lib/avyforecast'
 import { hm, type LngLat, type RouteSample } from '../lib/route'
 import { setRouteLine } from '../lib/routeLayer'
 import { DescentList } from './DescentList'
 import { clockTime } from '../lib/sun'
 
 const FT = 3.28084, MI = 1609.34
+type Filters = { day: '' | '0' | '1'; area: '' | Area; from: string; start: string; end: string; level: '' | Level }
+const NO_FILTERS: Filters = { day: '', area: '', from: '', start: '', end: '', level: '' }
+const toMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
+const fmt12 = (hhmm: string) => new Date(2000, 0, 1, ...hhmm.split(':').map(Number) as [number, number]).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+/** Filters win over what the text says. */
+function applyFilters(r: AskRequest, f: Filters): AskRequest {
+  const u = [...r.understood]
+  if (f.day) { r.day = f.day === '1' ? 1 : 0; u.push(f.day === '1' ? 'tomorrow' : 'today') }
+  if (f.area) { r.area = f.area; u.push(AREA_NAMES[f.area]) }
+  if (f.from) { r.from = f.from; u.push(`from ${f.from.replace(/ \(.*\)$/, '')}`) }
+  if (f.level) { r.level = f.level; u.push(`${f.level} level`) }
+  if (f.start) { r.startMin = toMin(f.start); u.push(`start ${fmt12(f.start)}`) }
+  if (f.end) { r.endMin = r.endMaxMin = toMin(f.end); u.push(`finish by ${fmt12(f.end)}`) }
+  if (r.startMin != null && r.endMin != null && r.endMin > r.startMin) {
+    r.targetHours = (r.endMin - r.startMin) / 60 - 0.25
+    r.maxHours = ((r.endMaxMin ?? r.endMin) - r.startMin) / 60
+  }
+  r.understood = [...new Set(u)]
+  return r
+}
+
+/** Today's avalanche forecast: what it says and where it came from; paste one in. */
+function ForecastCard({ fc, onChange }: { fc: AvyForecast | null | undefined; onChange: (f: AvyForecast | null) => void }) {
+  const [pasting, setPasting] = useState(false)
+  const [txt, setTxt] = useState('')
+  if (fc === undefined) return <div className="fc-card muted small">Loading today’s avalanche forecast…</div>
+  return (
+    <div className="fc-card">
+      <div className="fc-head">
+        <b>Today’s avalanche forecast</b>
+        <a className="small" href={UAC_URL} target="_blank" rel="noreferrer">UAC <ExternalLink size={12} /></a>
+      </div>
+      {fc ? (
+        <>
+          <div className="fc-bands">
+            {(fc.bands.length ? [...fc.bands].sort((a, b) => b.minFt - a.minFt) : [{ minFt: 0, maxFt: 99999, rating: fc.overall }]).map((b, i) => (
+              <span key={i} className="fc-band" style={{ background: RATING_COLORS[b.rating], color: b.rating >= 3 ? '#fff' : '#1a1a1a' }}>
+                {RATING_NAMES[b.rating]} {b.minFt > 0 ? `above ${b.minFt.toLocaleString()} ft` : b.maxFt < 99999 ? `below ${b.maxFt.toLocaleString()} ft` : ''}
+              </span>
+            ))}
+          </div>
+          <ul className="fc-problems small">
+            {fc.problems.map((p) => (
+              <li key={p.kind}><b>{PROBLEM_NAMES[p.kind]}</b>: {p.aspects.length === 8 ? 'all aspects' : p.aspects.join(' ')} · {p.bands.length === 3 ? 'all elevations' : p.bands.join(' & ')}{p.steepOnly ? ' · steep slopes' : ''}</li>
+            ))}
+          </ul>
+          <p className="muted small">
+            Plans today avoid these: no 25°+ skiing on the problem slopes{fc.prefer.sunny ? ', favour sunny slopes' : ''}{fc.prefer.lowAngle ? ', stay under 30°' : ''}{fc.overall >= 2 ? ', no steeper faces, longer runouts' : ''}.
+            {' '}Source: {fc.source === 'uac' ? `Utah Avalanche Center feed${fc.issued ? `, issued ${fc.issued}` : ''}` : fc.source === 'pasted' ? 'pasted on this device' : 'forecast summary saved with the app'}.
+          </p>
+        </>
+      ) : (
+        <p className="small">No forecast loaded for today. Open the UAC forecast, copy it, and paste it here: plans will then avoid today’s problem slopes.</p>
+      )}
+      {pasting ? (
+        <div className="stack">
+          <textarea rows={5} value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Paste today’s forecast (bottom line and avalanche problems are enough)" />
+          <div className="row">
+            <button className="primary" disabled={!txt.trim()} onClick={() => { onChange(savePasted(txt)); setPasting(false); setTxt('') }}>Use this forecast</button>
+            <button onClick={() => setPasting(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <div className="row">
+          <button className="link small" onClick={() => setPasting(true)}>{fc ? 'Paste a newer forecast' : 'Paste today’s forecast'}</button>
+          {fc?.source === 'pasted' && <button className="link small" onClick={async () => { clearPasted(); onChange(await loadForecast()) }}>Clear pasted</button>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 const EXAMPLES = [
+  'Safest fun tour today, start around noon, finish by 3:30',
   'Beginner tour in Big Cottonwood tomorrow, low angle, want to see a lake',
   'Short morning tour near Brighton, under 1000 ft',
   'Long day in Big Cottonwood with views',
@@ -33,6 +108,11 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
   const [brief, setBrief] = useState<Briefing | null>(null)
   const reqRef = useRef<AskRequest | null>(null)
   const [shareMsg, setShareMsg] = useState('')
+  const [fc, setFc] = useState<AvyForecast | null | undefined>(undefined)
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
+  const [showFilters, setShowFilters] = useState(false)
+  useEffect(() => { loadForecast().then(setFc).catch(() => setFc(null)) }, [])
+  const setF = (k: keyof Filters, v: string) => setFilters((f) => ({ ...f, [k]: v }))
 
   const show = async (c: Candidate, day: 0 | 1) => {
     setRouteLine(map, c.path, c.analysis.samples)
@@ -42,12 +122,16 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
   }
 
   const ask = async (q = text) => {
-    if (!q.trim()) return
-    const r = parseRequest(q)
+    const active = Object.values(filters).some(Boolean)
+    if (!q.trim() && !active && !fc) return
+    const r = applyFilters(parseRequest(q.trim() || 'safest fun tour today'), filters)
+    if (!/tomorrow|tmr/i.test(q) && !filters.day) r.day = 0
+    const useFc = r.day === 0 ? fc ?? null : null
+    if (useFc) { r.fun = r.fun || /fun|steep/i.test(q) || !q.trim(); r.understood.push(`today’s forecast: ${RATING_NAMES[useFc.overall]}`) }
     reqRef.current = r
     setReq(r); setResults(null); setBrief(null); setPick(0)
     try {
-      const out = await planTours(r, alpha, climbRate, descentRate, setStatus)
+      const out = await planTours(r, alpha, climbRate, descentRate, setStatus, useFc)
       setResults(out)
       setStatus('')
       if (out[0]) show(out[0], r.day)
@@ -58,8 +142,9 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
 
   const ran = useRef(false)
   useEffect(() => {
-    if (initial && !ran.current) { ran.current = true; ask(initial) }
-  }, [initial]) // eslint-disable-line react-hooks/exhaustive-deps
+    // Wait for today's forecast to load so the plan is checked against it.
+    if (initial && fc !== undefined && !ran.current) { ran.current = true; ask(initial) }
+  }, [initial, fc]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const c = results?.[pick]
   const a = c?.analysis
@@ -72,6 +157,29 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask() } }} />
         <button className="primary" type="submit" disabled={!!status}>Plan it</button>
       </form>
+      <ForecastCard fc={fc} onChange={setFc} />
+      <button className="link small" onClick={() => setShowFilters(!showFilters)}>{showFilters ? 'Hide filters' : 'Filters: area, start point, times'}{Object.values(filters).some(Boolean) ? ' (on)' : ''}</button>
+      {showFilters && (
+        <div className="ask-filters">
+          <label>Day<select value={filters.day} onChange={(e) => setF('day', e.target.value)}>
+            <option value="">From text (today)</option><option value="0">Today</option><option value="1">Tomorrow</option></select></label>
+          <label>Area<select value={filters.area} onChange={(e) => setF('area', e.target.value)}>
+            <option value="">Any</option><option value="bcc">Big Cottonwood</option><option value="brighton">Brighton / Solitude</option></select></label>
+          <label className="wide">Start from<select value={filters.from} onChange={(e) => setF('from', e.target.value)}>
+            <option value="">Any trailhead</option>
+            {TRAILHEADS.filter((t) => !filters.area || t.area === filters.area || (filters.area === 'bcc')).map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+          </select></label>
+          <label>Start<input type="time" value={filters.start} onChange={(e) => setF('start', e.target.value)} /></label>
+          <label>Finish by<input type="time" value={filters.end} onChange={(e) => setF('end', e.target.value)} /></label>
+          <label>Level<select value={filters.level} onChange={(e) => setF('level', e.target.value)}>
+            <option value="">From text</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option></select></label>
+          <button className="link small" onClick={() => setFilters(NO_FILTERS)}>Clear</button>
+          <p className="muted small wide">Tours start and finish at the same trailhead. Leave the box above empty to plan the safest fun tour for today from these filters.</p>
+        </div>
+      )}
+      {fc && !req && (
+        <button className="primary" onClick={() => ask(text)} disabled={!!status}>Plan today’s safest fun route</button>
+      )}
       {!req && (
         <div className="ask-examples">
           {EXAMPLES.map((x) => <button key={x} className="chip" onClick={() => { setText(x); ask(x) }}>{x}</button>)}
@@ -133,6 +241,13 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
           {c.tour.caution && <p className="small"><AlertTriangle size={13} /> {c.tour.caution}</p>}
           <p className="small muted">Start: {c.tour.trailheadName}</p>
 
+          {c.align && (
+            <div className="fc-align">
+              <b className="small">Avalanche forecast check {c.align.ok ? '✓' : '⚠'}</b>
+              {c.align.lines.map((l, k) => <div key={k} className={`flag ${l.level === 'ok' ? 'info' : l.level}`}>{l.level === 'ok' ? '✓ ' : ''}{l.text}</div>)}
+            </div>
+          )}
+          {req && req.day === 1 && <p className="muted small">Tomorrow’s avalanche forecast comes out in the morning: plan again then and the route will be checked against it.</p>}
           <h4>Descents: slope angle, pitch by pitch</h4>
           {c.face && <DescentList descents={c.lapDescents} title="Face run" laps={c.laps} note={false} />}
           {!c.face && c.lap && c.laps > 0 && c.lapDescents.length > 0 && <DescentList descents={c.lapDescents} title="Lap run" laps={c.laps - 1} note={false} />}
