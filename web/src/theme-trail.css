@@ -166,3 +166,4 @@ table.pitches tr.x2 td { background: #fdecec; color: var(--bad); font-weight: 60
 .ask-filters .wide { grid-column: 1 / -1; }
 .ask-filters select, .ask-filters input { font: inherit; font-size: 15px; padding: 7px 8px; border-radius: 9px; border: 1px solid var(--line, #dfe6d9); background: #fff; color: var(--ink); }
 .fc-align { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.fc-need { background: #fff4d6; color: #6b4300; border-radius: 9px; padding: 7px 9px; margin: 0; }

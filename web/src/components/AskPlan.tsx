@@ -54,13 +54,17 @@ function ForecastCard({ fc, onChange }: { fc: AvyForecast | null | undefined; on
           </div>
           <ul className="fc-problems small">
             {fc.problems.map((p) => (
-              <li key={p.kind}><b>{PROBLEM_NAMES[p.kind]}</b>: {p.aspects.length === 8 ? 'all aspects' : p.aspects.join(' ')} · {p.bands.length === 3 ? 'all elevations' : p.bands.join(' & ')}{p.steepOnly ? ' · steep slopes' : ''}</li>
+              <li key={p.kind}><b>{PROBLEM_NAMES[p.kind]}</b>{p.kind === 'unknown' ? '' : <>: {p.aspects.length === 8 ? 'all aspects' : p.aspects.join(' ')} · {p.bands.length === 3 ? 'all elevations' : p.bands.join(' & ')}{p.steepOnly ? ' · steep slopes' : ''}</>}</li>
             ))}
           </ul>
           <p className="muted small">
             Plans today avoid these: no 25°+ skiing on the problem slopes{fc.prefer.sunny ? ', favour sunny slopes' : ''}{fc.prefer.lowAngle ? ', stay under 30°' : ''}{fc.overall >= 2 ? ', no steeper faces, longer runouts' : ''}.
-            {' '}Source: {fc.source === 'uac' ? `Utah Avalanche Center feed${fc.issued ? `, issued ${fc.issued}` : ''}` : fc.source === 'pasted' ? 'pasted on this device' : 'forecast summary saved with the app'}.
+            {' '}Source: {fc.source === 'nac' ? 'official rating from avalanche.org' : fc.source === 'uac' ? `Utah Avalanche Center feed${fc.issued ? `, issued ${fc.issued}` : ''}` : fc.source === 'pasted' ? 'pasted on this device' : 'forecast summary saved with the app'}.
+            {fc.official && <> Official rating (avalanche.org): <b>{RATING_NAMES[fc.official.rating]}</b>, issued {new Date(fc.official.issued).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.</>}
           </p>
+          {fc.source === 'nac' && (
+            <p className="small fc-need">Only today’s rating is published automatically. For slope-by-slope checks (which aspects and elevations to avoid), paste the UAC forecast or send it with the Shortcut. Until then, plans avoid 25°+ skiing on every slope.</p>
+          )}
         </>
       ) : (
         <p className="small">No forecast loaded for today. Open the UAC forecast, copy it, and paste it here: plans will then avoid today’s problem slopes.</p>

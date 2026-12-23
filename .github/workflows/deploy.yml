@@ -3,10 +3,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # Rebuild each morning to pick up the new avalanche forecast (07:10 and 08:40 Mountain).
-  schedule:
-    - cron: '10 14 * * *'
-    - cron: '40 15 * * *'
 permissions:
   contents: read
   pages: write
@@ -20,14 +16,8 @@ jobs:
     defaults:
       run:
         working-directory: web
-    env:
-      UAC_API_TOKEN: ${{ secrets.UAC_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - name: Today's avalanche forecast (UAC feed)
-        if: env.UAC_API_TOKEN != ''
-        continue-on-error: true
-        run: python3 ../scripts/fetch-forecast.py
       - uses: actions/setup-node@v4
         with:
           node-version: 22

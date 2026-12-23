@@ -2,8 +2,9 @@
 //
 // Where it comes from, in order:
 //  1. A forecast pasted or typed into the app (kept on this device for that day).
-//  2. data/forecast.json, written when the site is built: from the Utah Avalanche Center's
-//     feed when the UAC_API_TOKEN secret is set, or a forecast summary saved by hand.
+//  2. data/forecast.json: a forecast summary saved with the app for a given day.
+//  3. The official rating from the National Avalanche Center's public API (avalanche.org),
+//     fetched live: rating only, no problem details.
 // Both are plain text read by the same parser, so it doesn't depend on the feed's layout.
 // The parser is keyword-based and deliberately cautious: anything it can't place widens
 // the rules (all aspects, all elevations) rather than narrowing them.
@@ -22,9 +23,9 @@ export type Band = 'low' | 'mid' | 'upper'
 export const BAND_FT: Record<Band, [number, number]> = { low: [0, 8000], mid: [8000, 9500], upper: [9500, 99999] }
 export const bandOf = (ft: number): Band => (ft < 8000 ? 'low' : ft < 9500 ? 'mid' : 'upper')
 
-export type ProblemKind = 'persistent' | 'wind' | 'storm' | 'loose-dry' | 'wet' | 'cornice'
+export type ProblemKind = 'persistent' | 'wind' | 'storm' | 'loose-dry' | 'wet' | 'cornice' | 'unknown'
 export const PROBLEM_NAMES: Record<ProblemKind, string> = {
-  persistent: 'Buried weak layer', wind: 'Wind slabs', storm: 'Storm slabs', 'loose-dry': 'Loose snow', wet: 'Wet snow', cornice: 'Cornices',
+  persistent: 'Buried weak layer', wind: 'Wind slabs', storm: 'Storm slabs', 'loose-dry': 'Loose snow', wet: 'Wet snow', cornice: 'Cornices', unknown: 'Avalanche problems (details not loaded)',
 }
 
 export type Problem = {
@@ -38,8 +39,10 @@ export type Problem = {
 export type AvyForecast = {
   /** Day it applies to, YYYY-MM-DD (Mountain time). */
   date: string
-  source: 'uac' | 'manual' | 'pasted'
+  source: 'uac' | 'manual' | 'pasted' | 'nac'
   issued?: string
+  /** The official rating published to avalanche.org, when it was fetched. */
+  official?: { rating: Rating; issued: string }
   /** Rating by elevation: either explicit bands or one overall rating. */
   bands: { minFt: number; maxFt: number; rating: Rating }[]
   overall: Rating
@@ -206,9 +209,35 @@ export function savePasted(text: string): AvyForecast {
 }
 export function clearPasted() { localStorage.removeItem(KEY) }
 
-/** Today's forecast: pasted on this device today, else the site's forecast.json for today. */
-export async function loadForecast(now = new Date()): Promise<AvyForecast | null> {
-  const today = mtDate(now)
+const NAC_KEY = 'backcountry.nac.v1'
+const NAC_URL = 'https://api.avalanche.org/v2/public/products/map-layer/UAC'
+
+/**
+ * Today's official Salt Lake danger rating from the National Avalanche Center's public API
+ * (avalanche.org), which UAC publishes to. Only the rating: the avalanche problems aren't
+ * published there. Cached for offline use while it's valid.
+ */
+export async function fetchOfficialRating(now = new Date()): Promise<AvyForecast['official'] | null> {
+  const valid = (x: { rating: Rating; issued: string; expires: string } | null) =>
+    x && now >= new Date(x.issued) && now < new Date(x.expires) ? { rating: x.rating, issued: x.issued } : null
+  try {
+    const r = await fetch(NAC_URL, { cache: 'no-cache' })
+    if (r.ok) {
+      const j = await r.json() as { features: { properties: { name: string; danger_level: number; start_date: string | null; end_date: string | null } }[] }
+      const z = j.features.find((f) => f.properties.name === 'Salt Lake')?.properties
+      if (z && z.danger_level >= 1 && z.start_date && z.end_date) {
+        // Times are UTC without a zone mark.
+        const x = { rating: (z.danger_level - 1) as Rating, issued: z.start_date + 'Z', expires: z.end_date + 'Z' }
+        localStorage.setItem(NAC_KEY, JSON.stringify(x))
+        return valid(x)
+      }
+    }
+  } catch { /* offline: use the cached one */ }
+  try { return valid(JSON.parse(localStorage.getItem(NAC_KEY) || 'null')) } catch { return null }
+}
+
+/** Forecast text for today: pasted on this device, else the site's forecast.json. */
+async function forecastText(today: string): Promise<AvyForecast | null> {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) || 'null') as { date: string; text: string } | null
     if (p?.date === today) return parseForecast(p.text, 'pasted', today)
@@ -220,6 +249,32 @@ export async function loadForecast(now = new Date()): Promise<AvyForecast | null
     if (j.date !== today || !j.text) return null
     return { ...parseForecast(j.text, j.source, j.date), issued: j.issued }
   } catch { return null }
+}
+
+/**
+ * Today's forecast. The official rating (avalanche.org) is fetched automatically; the full
+ * forecast (problems, aspects, advice) comes from pasted text or the site's file. If the two
+ * disagree, the higher rating wins. With only the rating, every slope counts as a possible
+ * problem (no 25°+ skiing anywhere) until the details are added.
+ */
+export async function loadForecast(now = new Date()): Promise<AvyForecast | null> {
+  const today = mtDate(now)
+  const [text, official] = await Promise.all([forecastText(today), fetchOfficialRating(now)])
+  if (text) {
+    if (official && official.rating > text.overall) {
+      text.overall = official.rating
+      text.bands = text.bands.map((b) => ({ ...b, rating: Math.max(b.rating, official.rating) as Rating }))
+    }
+    return { ...text, official: official ?? undefined }
+  }
+  if (!official) return null
+  return {
+    date: today, source: 'nac', issued: official.issued, official,
+    bands: [], overall: official.rating,
+    problems: [{ kind: 'unknown', aspects: [...ASPECTS], bands: ['low', 'mid', 'upper'], steepOnly: false }],
+    prefer: { sunny: false, lowAngle: false, sheltered: false },
+    uncertain: true, windRising: false, text: '',
+  }
 }
 
 // ---- Applying it to a route ------------------------------------------------------
@@ -301,7 +356,7 @@ export function alignRoute(fc: AvyForecast, all: RouteSample[], skied: RouteSamp
     lines.push({ level: maxSkied < 30 ? 'ok' : 'warn', text: `Forecaster suggests lower-angle terrain: steepest skiing ${Math.round(maxSkied)}°${maxSkied < 30 ? ', under 30°' : ''}.` })
   }
   if (fc.windRising) lines.push({ level: 'ok', text: 'Wind picks up later: watch for fresh drifts on lee slopes, and finish early if it’s blowing snow.' })
-  if (fc.uncertain) lines.push({ level: 'ok', text: 'The forecaster is unsure about the weak layer: cracking or collapsing (“whumpfs”) means head for lower-angle ground.' })
+  if (fc.uncertain && fc.source !== 'nac') lines.push({ level: 'ok', text: 'The forecaster is unsure about the weak layer: cracking or collapsing (“whumpfs”) means head for lower-angle ground.' })
   return { ok: !lines.some((l) => l.level === 'stop' || l.level === 'warn'), faceBad, penalty, lines }
 }
 
