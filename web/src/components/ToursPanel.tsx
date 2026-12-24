@@ -10,6 +10,7 @@ import type { FieldNote } from '../lib/notes'
 import { RecordStart } from './RecordCard'
 import { getRecording } from '../lib/recorder'
 import { tourSamples } from './FlyThrough'
+import { linkedTour } from '../lib/share'
 import type { RouteSample } from '../lib/route'
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
@@ -193,6 +194,16 @@ export function ToursPanel({ onClose, onShow, alpha, notes, openId, onRecordStar
       <h3>Import from your watch</h3>
       <div className="stack">
         <button onClick={() => fileRef.current?.click()}>Import a Garmin .FIT / .ZIP or .GPX file</button>
+        <button onClick={async () => {
+          const link = window.prompt('Paste a tour link (…/Backcountry/#tour=…)')
+          const lt = link ? linkedTour(link.slice(link.indexOf('#'))) : null
+          if (!lt || lt.points.length < 10) { if (link) setBusy('That doesn’t look like a tour link.'); return }
+          setBusy(`Analysing ${lt.name}…`)
+          const tour: Tour = { id: `link-${lt.points[0].t}`, name: lt.name, source: 'link', sport: 'Backcountry ski', importedAt: new Date().toISOString(), points: lt.points, analysis: await analyseTour(lt.points, alpha) }
+          await dbPut('tours', tour)
+          setTours((all) => [tour, ...all.filter((x) => x.id !== tour.id)].sort((a, b) => b.points[0].t - a.points[0].t))
+          setSel(tour); onShow(tour); setBusy('')
+        }}>Paste a tour link</button>
       </div>
       {busy && <p>{busy}</p>}
       <details className="howto">
