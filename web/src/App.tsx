@@ -30,6 +30,7 @@ import { getRecording, subscribe as subscribeRecorder, start as startRecording }
 import { setAlertAlpha, unlockAudio } from './lib/alerts'
 import { savePasted } from './lib/avyforecast'
 import { linkedTour } from './lib/share'
+import { syncStrava, takeCallback } from './lib/strava'
 import { analyseTour, type Tour } from './lib/tour'
 import { dbGet, dbPut } from './lib/db'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
@@ -93,6 +94,12 @@ export default function App() {
   const [filterOn, setFilterOn] = useState(false)
   const [filter, setFilter] = useState<TerrainFilter>(DEFAULT_FILTER)
   const [tourOpenId, setTourOpenId] = useState<string | null>(null)
+  // Back from Strava sign-in, then a quiet check for new tours a few seconds after opening.
+  useEffect(() => {
+    const msg = takeCallback()
+    if (msg) { sessionStorage.setItem('strava-msg', msg); setPanel('tours') }
+    else { const t = setTimeout(() => { syncStrava(runoutRef.current).catch(() => {}) }, 4000); return () => clearTimeout(t) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // #tour=… import link (e.g. a Garmin/Strava activity sent by Claude): save it and open it.
   useEffect(() => {
     const lt = linkedTour()

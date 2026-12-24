@@ -11,6 +11,7 @@ import { RecordStart } from './RecordCard'
 import { getRecording } from '../lib/recorder'
 import { tourSamples } from './FlyThrough'
 import { linkedTour } from '../lib/share'
+import { StravaCard } from './StravaCard'
 import type { RouteSample } from '../lib/route'
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
@@ -191,6 +192,7 @@ export function ToursPanel({ onClose, onShow, alpha, notes, openId, onRecordStar
           <button className="primary" onClick={() => setRecording(true)}>● Record a tour (live GPS)</button>
         </div>
       )}
+      <StravaCard alpha={alpha} onAdded={(added) => setTours((all) => [...added, ...all.filter((x) => !added.some((a) => a.id === x.id))].sort((a, b) => b.points[0].t - a.points[0].t))} />
       <h3>Import from your watch</h3>
       <div className="stack">
         <button onClick={() => fileRef.current?.click()}>Import a Garmin .FIT / .ZIP or .GPX file</button>

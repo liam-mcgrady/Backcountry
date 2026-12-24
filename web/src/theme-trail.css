@@ -187,3 +187,8 @@ table.pitches tr.x2 td { background: #fdecec; color: var(--bad); font-weight: 60
 .moment-card .fly-head .row { display: flex; gap: 4px; }
 .moment-card .fly-head .link { width: 34px; height: 34px; min-width: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #f1f4ee; border: none; box-shadow: none; }
 .moment-chips .chip { flex: none; width: auto; min-width: 0; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line, #dfe6d9); background: #fff; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.sport-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sport-chips .chip { flex: none; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line, #dfe6d9); background: #fff; font-size: 13px; font-weight: 600; }
+.sport-chips .chip.on { background: var(--accent); color: #fff; border-color: transparent; }
+.fc-card input.text { font: inherit; font-size: 15px; padding: 8px; border-radius: 9px; border: 1px solid var(--line, #dfe6d9); }
+.fc-head .link { display: inline-flex; gap: 4px; align-items: center; }
