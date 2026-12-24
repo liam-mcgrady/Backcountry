@@ -39,6 +39,22 @@ App Store Connect → TestFlight. App Store review needs a privacy policy URL, s
 and a clear note that the app is a planning aid and not a substitute for avalanche
 training, the UAC forecast or rescue gear.
 
+## Open in Backcountry (.gpx / .fit / .zip)
+
+The iOS app registers GPX, Garmin FIT and Garmin Connect `.zip` exports (`Info.plist`:
+`CFBundleDocumentTypes`, `UTImportedTypeDeclarations`). In Files or any Share sheet, pick
+**Backcountry**: iOS copies the file into the app's own Inbox folder, the app reads it
+(`src/lib/openWith.ts`, Capacitor App plugin `appUrlOpen`), saves it as a tour in its local
+storage and opens it. Nothing is uploaded. After pulling this change run `npm run ios:sync`
+so Xcode picks up the new `@capacitor/app` plugin.
+
+The installed web app does the same where browsers allow it: desktop Chrome/Edge through the
+manifest's `file_handlers`, Android Chrome through `share_target`. Safari on iOS supports
+neither, so on iPhone this needs the native app (or Tours → Import).
+
+Tours are stored per browser/app. A tour imported in Safari is not in the home-screen web app,
+the native app, or an in-app browser (Instagram, Gmail, …), and the other way round.
+
 ## What native adds (next steps)
 
 - **Recording with the screen locked**: needs a background-location plugin
