@@ -6,6 +6,7 @@
 // watch. Trackpoint times follow the planned pace, so the watch's virtual partner and
 // "time to finish" match the plan.
 import type { PlannedRoute, RouteAnalysis, RouteSample } from './route'
+import { routeEnds } from './routeLayer'
 import { aspectName } from './terrain'
 import { PROBLEM_NAMES, problemsAt, type AvyForecast, type ProblemKind } from './avyforecast'
 
@@ -75,6 +76,14 @@ export function coursePoints(a: RouteAnalysis, fc: AvyForecast | null): CoursePo
   if (top.ele != null && !pts.some((p) => Math.abs(p.sample.d - top.d) < 60)) {
     pts.push({ name: 'HIGH POINT', type: 'Summit', sample: top, notes: `High point, ${Math.round(top.ele * FT).toLocaleString()} ft. Check the time and the weather before going on.` })
   }
+  // Start, turnaround (out-and-backs and loops) and finish.
+  const e = routeEnds(s.map((x) => [x.lng, x.lat]))
+  if (e) {
+    const at = (c: [number, number]) => s.find((x) => x.lng === c[0] && x.lat === c[1]) ?? s[0]
+    pts.push({ name: e.loop ? 'START' : 'START', type: 'Generic', sample: s[0], notes: e.loop ? 'Start and finish here.' : 'Start.' })
+    if (e.turn) pts.push({ name: 'TURNAROUND', type: 'Generic', sample: at(e.turn), notes: 'Turnaround: head back the way you came.' })
+    if (!e.loop) pts.push({ name: 'FINISH', type: 'Generic', sample: s[s.length - 1], notes: 'Finish.' })
+  }
   return pts.sort((x, y) => x.sample.d - y.sample.d)
 }
 
@@ -126,7 +135,7 @@ ${cps}
 
 /** GPX waypoints for the same points, for apps other than Garmin. */
 export function gpxWaypoints(a: RouteAnalysis, fc: AvyForecast | null): string {
-  return coursePoints(a, fc).map((p) => `  <wpt lat="${p.sample.lat.toFixed(6)}" lon="${p.sample.lng.toFixed(6)}">${p.sample.ele != null ? `<ele>${p.sample.ele.toFixed(1)}</ele>` : ''}<name>${esc(p.name)}</name><desc>${esc(p.notes)}</desc><sym>${p.type === 'Summit' ? 'Summit' : 'Danger Area'}</sym></wpt>`).join('\n')
+  return coursePoints(a, fc).map((p) => `  <wpt lat="${p.sample.lat.toFixed(6)}" lon="${p.sample.lng.toFixed(6)}">${p.sample.ele != null ? `<ele>${p.sample.ele.toFixed(1)}</ele>` : ''}<name>${esc(p.name)}</name><desc>${esc(p.notes)}</desc><sym>${p.type === 'Summit' ? 'Summit' : p.type === 'Generic' ? 'Flag, Green' : 'Danger Area'}</sym></wpt>`).join('\n')
 }
 
 export const GARMIN_COURSES_URL = 'https://connect.garmin.com/modern/courses'
