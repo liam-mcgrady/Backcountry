@@ -107,6 +107,18 @@ export function tourLink(t: LinkedTour) {
 }
 
 /** A tour in this page's #tour= link, if any. */
+/** Several tours in one link: #tours=<tour>;<tour>… (each as in #tour=). */
+export function linkedTours(hash = location.hash): LinkedTour[] {
+  const m = hash.match(/^#tours=(.+)$/)
+  if (m) return m[1].split(';').map((x) => linkedTour(`#tour=${x}`)).filter((x): x is LinkedTour => !!x)
+  const one = linkedTour(hash)
+  return one ? [one] : []
+}
+
+export function toursLink(ts: LinkedTour[]) {
+  return `${location.origin}${import.meta.env.BASE_URL}#tours=${ts.map((t) => tourLink(t).split('#tour=')[1]).join(';')}`
+}
+
 export function linkedTour(hash = location.hash): LinkedTour | null {
   const m = hash.match(/^#tour=(.+)$/)
   if (!m) return null

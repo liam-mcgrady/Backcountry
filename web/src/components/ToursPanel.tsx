@@ -17,7 +17,8 @@ import type { RouteSample } from '../lib/route'
 const fmtDate = (t: number) => new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
-export function ToursPanel({ onClose, onShow, alpha, notes, openId, onRecordStart, onFly }: {
+export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, onRecordStart, onFly }: {
+  onShowAll: () => void
   onClose: () => void
   onFly: (samples: RouteSample[], name: string, opts?: { times?: number[]; startAt?: Date | null; tourId?: string }) => void
   openId?: string | null
@@ -180,6 +181,9 @@ export function ToursPanel({ onClose, onShow, alpha, notes, openId, onRecordStar
 
   return (
     <Sheet title="Tours" onClose={onClose}>
+      {tours.length > 0 && (
+        <div className="stack"><button className="primary" onClick={onShowAll}>See all {tours.length} tour{tours.length === 1 ? '' : 's'} on the map</button></div>
+      )}
       <input ref={fileRef} type="file" accept=".fit,.gpx,.zip,application/octet-stream,application/gpx+xml,application/zip" multiple hidden
         onChange={(e) => { if (e.target.files?.length) importFiles(e.target.files); e.target.value = '' }} />
       <h3>Record with this phone</h3>

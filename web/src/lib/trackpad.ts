@@ -19,7 +19,7 @@ type GestureEvent = UIEvent & { rotation: number; scale: number }
 
 /** Which way a sideways swipe turns the view: 1 = like grabbing a globe (default), -1 = reversed. */
 const TURN_KEY = 'backcountry.turnDir'
-export const turnDir = () => (localStorage.getItem(TURN_KEY) === '-1' ? -1 : 1)
+export const turnDir = () => (localStorage.getItem(TURN_KEY) === '1' ? 1 : -1) // default: the "reversed" direction, which felt right
 export const setTurnDir = (d: 1 | -1) => localStorage.setItem(TURN_KEY, String(d))
 
 export function installTrackpadGestures(map: MlMap) {

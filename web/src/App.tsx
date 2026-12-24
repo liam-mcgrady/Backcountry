@@ -29,14 +29,14 @@ import { RecordCard } from './components/RecordCard'
 import { getRecording, subscribe as subscribeRecorder, start as startRecording } from './lib/recorder'
 import { setAlertAlpha, unlockAudio } from './lib/alerts'
 import { savePasted } from './lib/avyforecast'
-import { linkedTour } from './lib/share'
+import { linkedTours } from './lib/share'
 import { syncStrava, takeCallback } from './lib/strava'
 import { analyseTour, type Tour } from './lib/tour'
 import { dbGet, dbPut } from './lib/db'
 import { finePointer, installTrackpadGestures, setTurnDir, turnDir } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
 import { viewFromMe } from './lib/viewFromMe'
-import { addMyTracksLayer, myTracksOn, setMyTracksVisible } from './lib/myTracks'
+import { addMyTracksLayer, fitAllTracks, myTracksOn, refreshMyTracks, setMyTracksVisible } from './lib/myTracks'
 import { SosSheet } from './components/SosSheet'
 import { SkiFrom } from './components/SkiFrom'
 import type { DescentTarget } from './lib/descent'
@@ -107,18 +107,27 @@ export default function App() {
     if (msg) { sessionStorage.setItem('strava-msg', msg); setPanel('tours') }
     else { const t = setTimeout(() => { syncStrava(runoutRef.current).catch(() => {}) }, 4000); return () => clearTimeout(t) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  // #tour=… import link (e.g. a Garmin/Strava activity sent by Claude): save it and open it.
+  // #tour=… / #tours=… import links (Garmin/Strava activities sent by Claude): save them and show them.
   useEffect(() => {
-    const lt = linkedTour()
-    if (!lt || lt.points.length < 10) return
+    const lts = linkedTours().filter((lt) => lt.points.length >= 10)
+    if (!lts.length) return
     window.history.replaceState(null, '', location.pathname + location.search)
-    const id = `link-${lt.points[0].t}`
     ;(async () => {
-      if (!(await dbGet<Tour>('tours', id))) {
-        const tour: Tour = { id, name: lt.name, source: 'link', sport: 'Backcountry ski', importedAt: new Date().toISOString(), points: lt.points, analysis: await analyseTour(lt.points, runoutRef.current) }
-        await dbPut('tours', tour)
+      let last = ''
+      for (const lt of lts) {
+        const id = `link-${lt.points[0].t}`
+        if (!(await dbGet<Tour>('tours', id))) {
+          const tour: Tour = { id, name: lt.name, source: 'link', sport: 'Backcountry ski', importedAt: new Date().toISOString(), points: lt.points, analysis: await analyseTour(lt.points, runoutRef.current) }
+          await dbPut('tours', tour)
+        }
+        last = id
       }
-      setTourOpenId(id); setPanel('tours')
+      if (lts.length === 1) { setTourOpenId(last); setPanel('tours') }
+      else {
+        const m = mapRef.current
+        if (m) { if (m.loaded()) { await refreshMyTracks(m); setTracksOn(true); fitAllTracks(m) } else m.once('idle', async () => { await refreshMyTracks(m); setTracksOn(true); fitAllTracks(m) }) }
+        setToast(`${lts.length} tours added. They stay on the map (Map → My tracks).`)
+      }
     })().catch(() => {})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const recording = useSyncExternalStore(subscribeRecorder, getRecording)
@@ -472,7 +481,7 @@ export default function App() {
           {finePointer() && (
             <p className="muted">
               <b>Laptop:</b> in 3D, move two fingers to look around (sideways orbits, up/down tilts) and pinch to zoom. In 2D, swipe sideways to turn the map.
-              <label className="turn-dir"><input type="checkbox" defaultChecked={turnDir() === -1} onChange={(e) => setTurnDir(e.target.checked ? -1 : 1)} /> Reverse the sideways turn</label>
+              <label className="turn-dir"><input type="checkbox" defaultChecked={turnDir() === -1} onChange={(e) => setTurnDir(e.target.checked ? -1 : 1)} /> Reverse the sideways turn (on by default)</label>
               Tap the compass (top right) to face north again. ◎ centres the map on you.
             </p>
           )}
@@ -515,7 +524,8 @@ export default function App() {
           onFly={(samples, name, opts) => { setPanel('none'); setFly({ samples, name, ...opts }) }}
           onRecordStart={() => { setPanel('none'); void coneRef.current?.enable(); geoRef.current?.trigger() }}
           onClose={() => { setPanel('none'); setTourOpenId(null) }}
-          onShow={(t) => mapRef.current && showTour(mapRef.current, t)} />
+          onShow={(t) => mapRef.current && showTour(mapRef.current, t)}
+          onShowAll={() => { const m = mapRef.current; if (!m) return; setPanel('none'); setTracksOn(true); const n = fitAllTracks(m); if (!n) setToast('No saved tours yet.') }} />
         </Suspense>
       )}
 
