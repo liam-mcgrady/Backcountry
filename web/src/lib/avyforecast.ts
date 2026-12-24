@@ -360,6 +360,14 @@ export function alignRoute(fc: AvyForecast, all: RouteSample[], skied: RouteSamp
   return { ok: !lines.some((l) => l.level === 'stop' || l.level === 'warn'), faceBad, penalty, lines }
 }
 
+/** Today's problems this spot is on: its aspect and elevation are listed, and it's steep enough to matter. */
+export function problemsAt(fc: AvyForecast, s: RouteSample): Problem[] {
+  const a = sampleAspect(s)
+  if (!a || s.slope == null || s.ele == null) return []
+  const band = bandOf(s.ele * FT)
+  return fc.problems.filter((p) => p.kind !== 'unknown' && p.aspects.includes(a) && p.bands.includes(band) && s.slope! >= (p.steepOnly ? 30 : NEAR_AVY))
+}
+
 /** Plan-wide rules from the forecast. */
 export function forecastRules(fc: AvyForecast | null) {
   if (!fc) return { allowFaces: true, faceMax: 30, alphaBump: 0 }

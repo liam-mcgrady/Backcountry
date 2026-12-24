@@ -193,6 +193,9 @@ export type Pitch = {
   aspect: string
   /** Worst avalanche exposure on the pitch: 0 clear, 1 runout, 2 avalanche terrain. */
   exposure: number
+  /** Indices into the route's samples (low to high) covered by the pitch. */
+  s0: number
+  s1: number
 }
 
 export type Descent = {
@@ -268,6 +271,8 @@ export function descentsOf(samples: RouteSample[], { reverse = false, minDropM =
         maxSlope: Math.max(...slopes),
         aspect: aspectName(asp),
         exposure: Math.max(...ps.map((p) => p.exposure)),
+        s0: reverse ? samples.length - 1 - j0 : i0,
+        s1: reverse ? samples.length - 1 - i0 : j0,
       }
     }).filter((p) => p.lengthM > 0)
     const slopes = part.map((p) => p.slope ?? 0)

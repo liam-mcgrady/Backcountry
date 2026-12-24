@@ -9,6 +9,7 @@ export function addRouteLayer(map: MlMap) {
   if (map.getSource('route')) return
   map.addSource('route', { type: 'geojson', data: empty() })
   map.addSource('route-cursor', { type: 'geojson', data: empty() })
+  map.addSource('route-pick', { type: 'geojson', data: empty() })
   // Dark outline + white casing + bold colour: stands out on topo, satellite and the slope layers.
   map.addLayer({
     id: 'route-outline', type: 'line', source: 'route',
@@ -19,6 +20,12 @@ export function addRouteLayer(map: MlMap) {
     id: 'route-casing', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 7, 14, 11, 17, 16] },
+  })
+  // A picked pitch: a wide yellow glow under the line.
+  map.addLayer({
+    id: 'route-pick', type: 'line', source: 'route-pick',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ffd400', 'line-opacity': 0.95, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 14, 14, 22, 17, 32] },
   })
   map.addLayer({
     id: 'route-line', type: 'line', source: 'route',
@@ -61,4 +68,10 @@ export function setRouteLine(map: MlMap, wps: LngLat[], samples?: RouteSample[] 
 export function setRouteCursor(map: MlMap, p: { lng: number; lat: number } | null) {
   const src = map.getSource('route-cursor') as GeoJSONSource | undefined
   src?.setData(p ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } }] } : empty())
+}
+
+/** Highlight part of the route (a pitch), or clear it. Marks its top with a cursor dot. */
+export function setRoutePick(map: MlMap, coords: number[][] | null) {
+  const src = map.getSource('route-pick') as GeoJSONSource | undefined
+  src?.setData(coords && coords.length > 1 ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }] } : empty())
 }

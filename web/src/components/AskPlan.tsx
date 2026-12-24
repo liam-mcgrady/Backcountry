@@ -33,7 +33,7 @@ function applyFilters(r: AskRequest, f: Filters): AskRequest {
 }
 
 /** Today's avalanche forecast: what it says and where it came from; paste one in. */
-function ForecastCard({ fc, onChange }: { fc: AvyForecast | null | undefined; onChange: (f: AvyForecast | null) => void }) {
+export function ForecastCard({ fc, onChange }: { fc: AvyForecast | null | undefined; onChange: (f: AvyForecast | null) => void }) {
   const [pasting, setPasting] = useState(false)
   const [txt, setTxt] = useState('')
   if (fc === undefined) return <div className="fc-card muted small">Loading today’s avalanche forecast…</div>

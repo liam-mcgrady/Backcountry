@@ -197,3 +197,12 @@ table.pitches tr.x2 td { background: #fdecec; color: var(--bad); font-weight: 60
 html, body { overscroll-behavior-x: none; }
 .view3d .face4 { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 .view3d .face4 button { min-width: 0; padding: 6px 0; font-weight: 700; }
+/* Pitch table: tap a pitch to highlight it on the map. */
+.pitches tr.pickable { cursor: pointer; }
+.pitches tr.pickable:hover td { background: rgba(255, 212, 0, .12); }
+.pitches tr.picked td { background: rgba(255, 212, 0, .35) !important; font-weight: 700; }
+.fc-flag { color: #b45309; font-weight: 700; }
+.fc-flag-note { background: #fff7e0; border-left: 3px solid #f59e0b; padding: 6px 9px; border-radius: 6px; margin: 6px 0 0; }
+.fc-check { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+/* Delete in the route actions row: white text on red. */
+.stack .row button.danger { color: #fff; }

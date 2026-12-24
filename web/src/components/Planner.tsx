@@ -9,15 +9,17 @@ import {
   DEFAULT_CLIMB_RATE, DEFAULT_DESCENT_RATE, analyseRoute, descentsOf, isSkinTrack, hm, routeGPX, routeLength, waypointsFromGPX,
   type LngLat, type PlannedRoute, type RouteAnalysis, type RouteSample,
 } from '../lib/route'
-import { setRouteCursor, setRouteLine } from '../lib/routeLayer'
+import { setRouteCursor, setRouteLine, setRoutePick } from '../lib/routeLayer'
+import { PROBLEM_NAMES, alignRoute, loadForecast, problemsAt, type AvyForecast } from '../lib/avyforecast'
 import { findRoute } from '../lib/exposure'
 import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import { ASPECTS } from '../lib/terrain'
 import { downloadFile } from '../lib/trip'
 import type { Tour } from '../lib/tour'
 import { clockTime, daylight } from '../lib/sun'
-import { AskPlan } from './AskPlan'
+import { AskPlan, ForecastCard } from './AskPlan'
 import { DescentList } from './DescentList'
+import type { Pitch } from '../lib/route'
 import { routeLink, sharedRoute, shareLink } from '../lib/share'
 import type { Candidate } from '../lib/askplan'
 
@@ -67,6 +69,13 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
   const [analysis, setAnalysis] = useState<RouteAnalysis | null>(null)
   const [busy, setBusy] = useState(false)
   const [cursor, setCursor] = useState<number | null>(null)
+  // A pitch picked in the descent table, highlighted on the map.
+  const [picked, setPicked] = useState<string | null>(null)
+  // Today's avalanche forecast, to check the route against.
+  const [fc, setFc] = useState<AvyForecast | null | undefined>(undefined)
+  useEffect(() => { loadForecast().then(setFc).catch(() => setFc(null)) }, [])
+  useEffect(() => { setPicked(null); setRoutePick(map, null) }, [map, route?.id, mode])
+  useEffect(() => () => setRoutePick(map, null), [map])
   const [msg, setMsg] = useState('')
   const markers = useRef<maplibregl.Marker[]>([])
   const history = useRef<PlannedRoute[]>([])
@@ -194,12 +203,12 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
     setRouteCursor(map, cursor != null && analysis ? analysis.samples[cursor] ?? null : null)
   }, [map, cursor, analysis])
 
-  const fit = (w: LngLat[]) => {
+  const fit = (w: LngLat[], maxZoom = 15) => {
     if (w.length < 2) return
     const xs = w.map((p) => p[0]), ys = w.map((p) => p[1])
     const wide = window.matchMedia('(min-width: 768px)').matches
     const padding = wide ? { top: 60, bottom: 60, left: 500, right: 60 } : { top: 80, bottom: 420, left: 40, right: 40 }
-    const cam = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding, maxZoom: 15 })
+    const cam = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding, maxZoom })
     if (!cam) return
     // In 3D, look at the route tilted, a little further out so the near end stays in view.
     const tilted = !!map.getTerrain()
@@ -308,10 +317,48 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
             <RouteProfile samples={a.samples} cursor={cursor} onCursor={setCursor} />
             <p className="muted small readout">{cursor != null ? sampleReadout(a.samples[cursor]) : 'Drag across the profile to follow the route on the map. Colour = slope angle of the ground.'}</p>
             <h3>Descents: slope angle, pitch by pitch</h3>
-            {isSkinTrack(a)
-              ? <><p className="muted small">This line mostly climbs, so the planned descent is skiing it back down.</p>
-                  <DescentList descents={descentsOf(a.samples, { reverse: true })} title="Ski back down" /></>
-              : <DescentList descents={descentsOf(a.samples)} />}
+            {(() => {
+              const pick = (key: string | null, p: Pitch | null) => {
+                setPicked(key)
+                if (!p) { setRoutePick(map, null); return }
+                const coords = a.samples.slice(p.s0, p.s1 + 1).map((x) => [x.lng, x.lat] as LngLat)
+                setRoutePick(map, coords)
+                setCursor(p.s0)
+                fit(coords, 16)
+              }
+              const flag = fc ? (p: Pitch) => {
+                for (let i = p.s0; i <= p.s1; i++) {
+                  const hits = problemsAt(fc, a.samples[i])
+                  if (hits.length) {
+                    const maxS = Math.max(...a.samples.slice(p.s0, p.s1 + 1).map((x) => x.slope ?? 0))
+                    return hits.map((h) => `${PROBLEM_NAMES[h.kind]} (${h.aspects.join(' ')}, ${h.bands.join(' & ')})`).join('; ') + ` in today’s forecast: this pitch is on those slopes, up to ${Math.round(maxS)}°.`
+                  }
+                }
+                return null
+              } : undefined
+              return isSkinTrack(a)
+                ? <><p className="muted small">This line mostly climbs, so the planned descent is skiing it back down.</p>
+                    <DescentList descents={descentsOf(a.samples, { reverse: true })} title="Ski back down" picked={picked} onPick={pick} flag={flag} /></>
+                : <DescentList descents={descentsOf(a.samples)} picked={picked} onPick={pick} flag={flag} />
+            })()}
+            <h3>Today’s avalanche forecast vs this route</h3>
+            <ForecastCard fc={fc} onChange={setFc} />
+            {fc && (() => {
+              const al = alignRoute(fc, a.samples, a.samples, { runoutM: a.exposedM })
+              const onProblem = a.samples.filter((x, i) => i > 0 && problemsAt(fc, x).length)
+              return (
+                <div className="fc-check">
+                  {fc.problems.some((p) => p.kind !== 'unknown') && (
+                    <div className={`flag ${onProblem.length ? 'warn' : 'info'}`}>
+                      {onProblem.length
+                        ? `About ${Math.round(onProblem.length * 20 * FT).toLocaleString()} ft of this route (up or down) crosses slopes on today’s problem aspects and elevations. Those pitches are marked ⚑ above: tap one to see it.`
+                        : '✓ No part of this route crosses 25°+ slopes on today’s problem aspects and elevations.'}
+                    </div>
+                  )}
+                  {al.lines.map((l, k) => <div key={k} className={`flag ${l.level === 'ok' ? 'info' : l.level}`}>{l.level === 'ok' ? '✓ ' : ''}{l.text}</div>)}
+                </div>
+              )
+            })()}
             <h3>Avalanche exposure along the route</h3>
             <div className="expbar">
               <div style={{ flex: a.avalancheM, background: EXPOSURE_LINE_COLORS[2] }} />
