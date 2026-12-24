@@ -211,3 +211,7 @@ html, body { overscroll-behavior-x: none; }
 /* Route actions: wrap onto two lines instead of squeezing. */
 .stack .row { flex-wrap: wrap; }
 .stack .row > button { flex: 1 1 auto; white-space: nowrap; }
+/* Skin (dashed) vs ski (solid) legend on the route panel. */
+.phase-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 8px 0 4px; }
+.phase-sum i { display: inline-block; width: 26px; height: 0; vertical-align: middle; border-top: 5px solid #2563eb; margin-right: 3px; }
+.phase-sum i.ph-skin { border-top-style: dashed; }

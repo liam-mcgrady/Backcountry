@@ -1,5 +1,5 @@
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl'
-import type { LngLat, RouteSample } from './route'
+import { phasesOf, type LngLat, type RouteSample } from './route'
 import { EXPOSURE_LINE_COLORS } from './tourLayer'
 import { FONT_B } from './resorts'
 
@@ -12,6 +12,7 @@ export function addRouteLayer(map: MlMap) {
   map.addSource('route-cursor', { type: 'geojson', data: empty() })
   map.addSource('route-pick', { type: 'geojson', data: empty() })
   map.addSource('route-marks', { type: 'geojson', data: empty() })
+  map.addSource('route-phase', { type: 'geojson', data: empty() })
   map.addImage('route-arrow', arrowImage(), { pixelRatio: 2 })
   // Dark outline + white casing + bold colour: stands out on topo, satellite and the slope layers.
   map.addLayer({
@@ -31,12 +32,30 @@ export function addRouteLayer(map: MlMap) {
     paint: { 'line-color': '#ffd400', 'line-opacity': 0.95, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 14, 14, 22, 17, 32] },
   })
   map.addLayer({
-    id: 'route-line', type: 'line', source: 'route',
+    id: 'route-line', type: 'line', source: 'route', filter: ['!=', ['get', 'phase'], 'up'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 6.5, 17, 10],
       'line-color': ['match', ['get', 'cls'], 2, EXPOSURE_LINE_COLORS[2], 1, EXPOSURE_LINE_COLORS[1], 0, EXPOSURE_LINE_COLORS[0], '#2563eb'],
     },
+  })
+  map.addLayer({
+    id: 'route-line-skin', type: 'line', source: 'route', filter: ['==', ['get', 'phase'], 'up'],
+    layout: { 'line-cap': 'butt', 'line-join': 'round' },
+    paint: {
+      'line-dasharray': [1.6, 1.1],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 6.5, 17, 10],
+      'line-color': ['match', ['get', 'cls'], 2, EXPOSURE_LINE_COLORS[2], 1, EXPOSURE_LINE_COLORS[1], 0, EXPOSURE_LINE_COLORS[0], '#2563eb'],
+    },
+  })
+  // Skin / Ski labels along each leg.
+  map.addLayer({
+    id: 'route-phase-label', type: 'symbol', source: 'route-phase',
+    layout: {
+      'symbol-placement': 'line-center', 'text-field': ['get', 'label'], 'text-font': FONT_B, 'text-size': 12,
+      'text-offset': [0, -1.3], 'text-keep-upright': true, 'text-allow-overlap': false,
+    },
+    paint: { 'text-color': ['match', ['get', 'phase'], 'up', '#4c1d95', '#0b3d91'], 'text-halo-color': '#fff', 'text-halo-width': 2.2 },
   })
   // Direction of travel: chevrons along the line.
   map.addLayer({
@@ -74,22 +93,30 @@ export function setRouteLine(map: MlMap, wps: LngLat[], samples?: RouteSample[] 
   const src = map.getSource('route') as GeoJSONSource | undefined
   if (!src) return
   const fc = empty()
+  const labels = empty()
   if (samples && samples.length > 1) {
-    let cur: number[][] = [[samples[0].lng, samples[0].lat]], cls = samples[1].exposure
+    // Phase per sample: skinning up or skiing down.
+    const legs = phasesOf(samples)
+    const phase: string[] = new Array(samples.length).fill('up')
+    for (const l of legs) for (let q = l.i; q <= l.j; q++) phase[q] = l.phase
+    const key = (i: number) => `${samples[i].exposure}|${phase[i]}`
+    let cur: number[][] = [[samples[0].lng, samples[0].lat]], k = key(1)
+    const push = () => { const [cls, ph] = k.split('|'); fc.features.push({ type: 'Feature', properties: { cls: +cls, phase: ph }, geometry: { type: 'LineString', coordinates: cur } }) }
     for (let i = 1; i < samples.length; i++) {
-      const s = samples[i]
-      cur.push([s.lng, s.lat])
-      const next = samples[i + 1]?.exposure
-      if (next !== undefined && next !== cls) {
-        fc.features.push({ type: 'Feature', properties: { cls }, geometry: { type: 'LineString', coordinates: cur } })
-        cur = [[s.lng, s.lat]]
-        cls = next
-      }
+      cur.push([samples[i].lng, samples[i].lat])
+      if (i + 1 < samples.length && key(i + 1) !== k) { push(); cur = [[samples[i].lng, samples[i].lat]]; k = key(i + 1) }
     }
-    if (cur.length > 1) fc.features.push({ type: 'Feature', properties: { cls }, geometry: { type: 'LineString', coordinates: cur } })
+    if (cur.length > 1) push()
+    // A "Skin" / "Ski" label on each leg long enough to read.
+    for (const l of legs) {
+      if (l.lengthM < 250) continue
+      labels.features.push({ type: 'Feature', properties: { label: l.phase === 'up' ? `SKIN UP ${Math.round(l.gainM * 3.28084).toLocaleString()}′` : `SKI DOWN ${Math.round(-l.gainM * 3.28084).toLocaleString()}′`, phase: l.phase },
+        geometry: { type: 'LineString', coordinates: samples.slice(l.i, l.j + 1).map((x) => [x.lng, x.lat]) } })
+    }
   } else if (wps.length > 1) {
-    fc.features.push({ type: 'Feature', properties: { cls: -1 }, geometry: { type: 'LineString', coordinates: wps } })
+    fc.features.push({ type: 'Feature', properties: { cls: -1, phase: 'down' }, geometry: { type: 'LineString', coordinates: wps } })
   }
+  ;(map.getSource('route-phase') as GeoJSONSource | undefined)?.setData(labels)
   src.setData(fc)
   ;(map.getSource('route-marks') as GeoJSONSource | undefined)?.setData(routeMarks(wps))
 }

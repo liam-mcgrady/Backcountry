@@ -5,7 +5,7 @@
 // Training & Planning → Courses, keeping the course points; "Send to Device" puts it on the
 // watch. Trackpoint times follow the planned pace, so the watch's virtual partner and
 // "time to finish" match the plan.
-import type { PlannedRoute, RouteAnalysis, RouteSample } from './route'
+import { phasesOf, type PlannedRoute, type RouteAnalysis, type RouteSample } from './route'
 import { routeEnds } from './routeLayer'
 import { aspectName } from './terrain'
 import { PROBLEM_NAMES, problemsAt, type AvyForecast, type ProblemKind } from './avyforecast'
@@ -76,6 +76,19 @@ export function coursePoints(a: RouteAnalysis, fc: AvyForecast | null): CoursePo
   if (top.ele != null && !pts.some((p) => Math.abs(p.sample.d - top.d) < 60)) {
     pts.push({ name: 'HIGH POINT', type: 'Summit', sample: top, notes: `High point, ${Math.round(top.ele * FT).toLocaleString()} ft. Check the time and the weather before going on.` })
   }
+  // Transitions: where you put skins on or take them off.
+  const legs = phasesOf(s)
+  legs.forEach((l, k) => {
+    if (l.i === 0 || l.lengthM < 150 || Math.abs(l.gainM) < 20) return
+    const ft = Math.round(Math.abs(l.gainM) * FT / 10) * 10
+    const mi = (l.lengthM / 1609.34).toFixed(1)
+    const up = l.phase === 'up'
+    const name = up ? 'SKIN UP' : 'SKI DOWN'
+    const notes = up ? `${k ? 'Transition: skins on. ' : ''}Skin up ${ft.toLocaleString()} ft over ${mi} mi.` : `Transition: skins off, check bindings and partner. Ski down ${ft.toLocaleString()} ft over ${mi} mi.`
+    const near = pts.find((p) => Math.abs(p.sample.d - s[l.i].d) < 40)
+    if (near) near.notes = `${notes} ${near.notes}`
+    else pts.push({ name, type: 'Generic', sample: s[l.i], notes })
+  })
   // Start, turnaround (out-and-backs and loops) and finish.
   const e = routeEnds(s.map((x) => [x.lng, x.lat]))
   if (e) {

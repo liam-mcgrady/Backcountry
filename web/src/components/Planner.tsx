@@ -20,7 +20,7 @@ import { clockTime, daylight } from '../lib/sun'
 import { AskPlan, ForecastCard } from './AskPlan'
 import { DescentList } from './DescentList'
 import { GARMIN_COURSES_URL, coursePoints, gpxWaypoints, routeTCX } from '../lib/garmin'
-import type { Pitch } from '../lib/route'
+import { phasesOf, type Pitch } from '../lib/route'
 import { routeLink, sharedRoute, shareLink } from '../lib/share'
 import type { Candidate } from '../lib/askplan'
 
@@ -324,6 +324,18 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
               <div><b>{a.maxEleM != null ? Math.round(a.maxEleM * FT).toLocaleString() + '′' : '–'}</b><span>high point</span></div>
               <div><b>{a.maxSlope != null ? `${a.maxSlope.toFixed(0)}°` : '–'}</b><span>steepest ground</span></div>
             </div>
+            {(() => {
+              const legs = phasesOf(a.samples)
+              const sum = (ph: 'up' | 'down') => legs.filter((l) => l.phase === ph).reduce((t, l) => ({ m: t.m + l.lengthM, g: t.g + Math.abs(l.gainM) }), { m: 0, g: 0 })
+              const up = sum('up'), down = sum('down')
+              return (
+                <div className="phase-sum small">
+                  <span><i className="ph-skin" /> <b>Skin</b> {(up.m / MI).toFixed(1)} mi · +{Math.round(up.g * FT).toLocaleString()}′</span>
+                  <span><i className="ph-ski" /> <b>Ski</b> {(down.m / MI).toFixed(1)} mi · −{Math.round(down.g * FT).toLocaleString()}′</span>
+                  <span className="muted">{legs.length} leg{legs.length === 1 ? '' : 's'}, {Math.max(0, legs.length - 1)} transition{legs.length === 2 ? '' : 's'}</span>
+                </div>
+              )
+            })()}
             <RouteProfile samples={a.samples} cursor={cursor} onCursor={setCursor} />
             <p className="muted small readout">{cursor != null ? sampleReadout(a.samples[cursor]) : 'Drag across the profile to follow the route on the map. Colour = slope angle of the ground.'}</p>
             <h3>Descents: slope angle, pitch by pitch</h3>

@@ -227,16 +227,7 @@ export function descentsOf(samples: RouteSample[], { reverse = false, minDropM =
     for (let k = Math.max(0, i - 2); k <= Math.min(seq.length - 1, i + 2); k++) if (seq[k].ele != null) { sum += seq[k].ele!; n++ }
     return n ? sum / n : 0
   })
-  // Turning points with 15 m hysteresis: alternate highs and lows.
-  const turns: number[] = [0]
-  let dir = 0, ext = 0
-  for (let i = 1; i < seq.length; i++) {
-    if (dir >= 0 && ele[i] > ele[ext]) ext = i
-    if (dir <= 0 && ele[i] < ele[ext]) ext = i
-    if (dir >= 0 && ele[ext] - ele[i] > 15) { if (dir > 0 || ext > 0) turns.push(ext); dir = -1; ext = i }
-    else if (dir <= 0 && ele[i] - ele[ext] > 15) { if (dir < 0) turns.push(ext); dir = 1; ext = i }
-  }
-  turns.push(seq.length - 1)
+  const turns = turningPoints(ele)
   const out: Descent[] = []
   for (let t = 1; t < turns.length; t++) {
     const a = turns[t - 1], b = turns[t]
@@ -287,3 +278,57 @@ export function descentsOf(samples: RouteSample[], { reverse = false, minDropM =
 
 /** A skin track mostly climbs: then the planned descent is skiing it back down. */
 export const isSkinTrack = (a: RouteAnalysis) => a.ascentM > a.descentM * 2
+
+
+/** Indices where the (smoothed) elevation turns from rising to falling or back, by at least `h` m. Includes both ends. */
+export function turningPoints(ele: number[], h = 15): number[] {
+  const n = ele.length
+  const turns = [0]
+  let dir = 0, lo = 0, hi = 0, ext = 0
+  for (let i = 1; i < n; i++) {
+    if (dir === 0) {
+      if (ele[i] < ele[lo]) lo = i
+      if (ele[i] > ele[hi]) hi = i
+      if (ele[i] - ele[lo] > h) { if (lo > 0) turns.push(lo); dir = 1; ext = i }
+      else if (ele[hi] - ele[i] > h) { if (hi > 0) turns.push(hi); dir = -1; ext = i }
+    } else if (dir === 1) {
+      if (ele[i] > ele[ext]) ext = i
+      else if (ele[ext] - ele[i] > h) { turns.push(ext); dir = -1; ext = i }
+    } else {
+      if (ele[i] < ele[ext]) ext = i
+      else if (ele[i] - ele[ext] > h) { turns.push(ext); dir = 1; ext = i }
+    }
+  }
+  if (turns.at(-1) !== n - 1) turns.push(n - 1)
+  return turns
+}
+
+export type Phase = 'up' | 'down'
+export type PhaseLeg = { phase: Phase; i: number; j: number; lengthM: number; gainM: number }
+
+/**
+ * Split the line into skinning (up) and skiing (down) legs: elevation smoothed, with turning
+ * points needing a 15 m change, so small bumps don't flip the phase. Gentle flats join the
+ * leg they're part of.
+ */
+export function phasesOf(samples: RouteSample[]): PhaseLeg[] {
+  const n = samples.length
+  if (n < 2) return []
+  const ele = samples.map((_, i) => {
+    let sum = 0, k = 0
+    for (let q = Math.max(0, i - 2); q <= Math.min(n - 1, i + 2); q++) if (samples[q].ele != null) { sum += samples[q].ele!; k++ }
+    return k ? sum / k : 0
+  })
+  const turns = turningPoints(ele)
+  const legs: PhaseLeg[] = []
+  for (let t = 1; t < turns.length; t++) {
+    const i = turns[t - 1], j = turns[t]
+    if (j <= i) continue
+    const phase: Phase = ele[j] >= ele[i] ? 'up' : 'down'
+    const last = legs.at(-1)
+    if (last && last.phase === phase) { last.j = j; continue }
+    legs.push({ phase, i, j, lengthM: 0, gainM: 0 })
+  }
+  for (const l of legs) { l.lengthM = samples[l.j].d - samples[l.i].d; l.gainM = ele[l.j] - ele[l.i] }
+  return legs
+}
