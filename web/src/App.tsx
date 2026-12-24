@@ -88,8 +88,9 @@ export default function App() {
   runoutRef.current = runout
   const [hillshadeOn, setHillshadeOn] = useState(false)
   const [resortsOn, setResortsOn] = useState(true)
-  const [terrain3d, setTerrain3d] = useState(false)
-  const [exaggeration, setExaggeration] = useState(1.4)
+  // Opens in 3D (a shared route link then shows the route in 3D); relief at true scale.
+  const [terrain3d, setTerrain3d] = useState(true)
+  const [exaggeration, setExaggeration] = useState(1)
   const [precipOn, setPrecipOn] = useState(false)
   const [filterOn, setFilterOn] = useState(false)
   const [filter, setFilter] = useState<TerrainFilter>(DEFAULT_FILTER)
@@ -177,7 +178,8 @@ export default function App() {
       container: mapEl.current!,
       style: buildStyle(),
       center: [-111.66, 40.6],
-      zoom: 11.3,
+      zoom: 12,
+      pitch: 60,
       maxPitch: 85,
       attributionControl: { compact: true },
     })

@@ -24,6 +24,8 @@ const CARDS = [
 /** First-launch introduction and the safety disclaimer. */
 export function Welcome() {
   const [seen, setSeen] = useState(() => {
+    // Someone opening a shared route sees the route first; the intro waits for their next visit.
+    if (/[?&](route|ask|forecast)=/.test(location.search) || location.hash.startsWith('#tour=')) return true
     try { return localStorage.getItem(KEY) === '1' } catch { return true }
   })
   const [step, setStep] = useState(0)

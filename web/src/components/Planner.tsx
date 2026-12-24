@@ -198,9 +198,12 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
     if (w.length < 2) return
     const xs = w.map((p) => p[0]), ys = w.map((p) => p[1])
     const wide = window.matchMedia('(min-width: 768px)').matches
-    map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], {
-      padding: wide ? { top: 60, bottom: 60, left: 500, right: 60 } : { top: 80, bottom: 420, left: 40, right: 40 }, maxZoom: 15,
-    })
+    const padding = wide ? { top: 60, bottom: 60, left: 500, right: 60 } : { top: 80, bottom: 420, left: 40, right: 40 }
+    const cam = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding, maxZoom: 15 })
+    if (!cam) return
+    // In 3D, look at the route tilted, a little further out so the near end stays in view.
+    const tilted = !!map.getTerrain()
+    map.easeTo({ ...cam, zoom: (cam.zoom ?? 13) - (tilted ? 0.5 : 0), pitch: tilted ? 58 : map.getPitch(), bearing: tilted ? map.getBearing() : cam.bearing, duration: 1000 })
   }
 
   const save = async (r: PlannedRoute) => {
