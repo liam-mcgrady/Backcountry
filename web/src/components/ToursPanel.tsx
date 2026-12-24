@@ -17,7 +17,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleTimeString('en-US', { hour: '
 
 export function ToursPanel({ onClose, onShow, alpha, notes, openId, onRecordStart, onFly }: {
   onClose: () => void
-  onFly: (samples: RouteSample[], name: string) => void
+  onFly: (samples: RouteSample[], name: string, opts?: { times?: number[]; startAt?: Date | null; tourId?: string }) => void
   openId?: string | null
   onRecordStart: () => void
   onShow: (t: Tour | null) => void
@@ -84,7 +84,9 @@ export function ToursPanel({ onClose, onShow, alpha, notes, openId, onRecordStar
         <button className="link" onClick={() => { setSel(null); onShow(null) }}>← All tours</button>
         <p className="muted">{fmtDate(a.startT)} · {fmtTime(a.startT)}–{fmtTime(a.endT)}{sel.sport ? ` · ${sel.sport}` : ''}</p>
         <div className="stack">
-          <button className="primary" onClick={() => onFly(tourSamples(sel.points, a.exposure), sel.name)}>▶ Fly through in 3D</button>
+          <button className="primary" onClick={() => onFly(tourSamples(sel.points, a.exposure), sel.name, {
+            times: sel.points.map((p) => (p.t - sel.points[0].t) / 1000), startAt: new Date(sel.points[0].t), tourId: sel.id,
+          })}>▶ 3D recap: notes, photos &amp; videos</button>
         </div>
         <div className="stats">
           <div><b>{ft(a.ascentM).toLocaleString()}′</b><span>climbed</span></div>

@@ -68,3 +68,53 @@ export async function shareLink(title: string, text: string, url: string): Promi
   await navigator.clipboard.writeText(`${text}\n${url}`)
   return 'copied'
 }
+
+// ---- Tour import links ----------------------------------------------------------------
+// #tour=v1,<name>,<start epoch s>,<lat/lng polyline>,<elevation dm deltas>,<time s deltas>,<HR deltas>
+// (each part URI-encoded, so the commas only ever separate parts)
+// The track travels in the URL fragment, which browsers never send to the server.
+
+function encInts(xs: number[]) {
+  let out = '', prev = 0
+  for (const x of xs) {
+    let v = x - prev; prev = x
+    v = v < 0 ? ~(v << 1) : v << 1
+    while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5 }
+    out += String.fromCharCode(v + 63)
+  }
+  return out
+}
+function decInts(s: string) {
+  const out: number[] = []
+  let i = 0, prev = 0
+  while (i < s.length) {
+    let b, shift = 0, r = 0
+    do { b = s.charCodeAt(i++) - 63; r |= (b & 0x1f) << shift; shift += 5 } while (b >= 0x20)
+    prev += r & 1 ? ~(r >> 1) : r >> 1
+    out.push(prev)
+  }
+  return out
+}
+
+export type LinkedTour = { name: string; points: { t: number; lat: number; lng: number; ele: number | null; hr: number | null }[] }
+
+export function tourLink(t: LinkedTour) {
+  const p = t.points, t0 = Math.round(p[0].t / 1000)
+  const parts = ['v1', t.name, String(t0), encodePolyline(p.map((x) => [x.lng, x.lat])),
+    encInts(p.map((x) => Math.round((x.ele ?? 0) * 10))), encInts(p.map((x) => Math.round(x.t / 1000) - t0)), encInts(p.map((x) => x.hr ?? 0))]
+  return `${location.origin}${import.meta.env.BASE_URL}#tour=${parts.map(encodeURIComponent).join(',')}`
+}
+
+/** A tour in this page's #tour= link, if any. */
+export function linkedTour(hash = location.hash): LinkedTour | null {
+  const m = hash.match(/^#tour=(.+)$/)
+  if (!m) return null
+  const [v, name, t0s, ll, ele, ts, hr] = m[1].split(',').map((x) => decodeURIComponent(x))
+  if (v !== 'v1') return null
+  const pts = decodePolyline(ll), E = decInts(ele), T = decInts(ts), H = hr ? decInts(hr) : []
+  const t0 = Number(t0s) * 1000
+  return {
+    name,
+    points: pts.map(([lng, lat], i) => ({ t: t0 + (T[i] ?? 0) * 1000, lat, lng, ele: E[i] != null ? E[i] / 10 : null, hr: H[i] || null })),
+  }
+}

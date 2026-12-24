@@ -29,6 +29,9 @@ import { RecordCard } from './components/RecordCard'
 import { getRecording, subscribe as subscribeRecorder, start as startRecording } from './lib/recorder'
 import { setAlertAlpha, unlockAudio } from './lib/alerts'
 import { savePasted } from './lib/avyforecast'
+import { linkedTour } from './lib/share'
+import { analyseTour, type Tour } from './lib/tour'
+import { dbGet, dbPut } from './lib/db'
 import { finePointer, installTrackpadGestures } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
 import { SosSheet } from './components/SosSheet'
@@ -60,7 +63,7 @@ export default function App() {
   const [coneState, setConeState] = useState({ has: false, follow: false })
   const mapClickRef = useRef<MapClick | null>(null)
   const [planStart, setPlanStart] = useState<{ at: [number, number]; n: number } | null>(null)
-  const [fly, setFly] = useState<{ samples: RouteSample[]; name: string; times?: number[]; startAt?: Date | null } | null>(null)
+  const [fly, setFly] = useState<{ samples: RouteSample[]; name: string; times?: number[]; startAt?: Date | null; tourId?: string } | null>(null)
   // ?ask=… opens the planner and runs "Ask for a tour plan" with that text (shareable links).
   const askParam = useMemo(() => new URLSearchParams(location.search).get('ask'), [])
   // ?forecast=<text>: today's avalanche forecast sent in (e.g. by the iPhone Shortcut from the UAC page).
@@ -90,6 +93,20 @@ export default function App() {
   const [filterOn, setFilterOn] = useState(false)
   const [filter, setFilter] = useState<TerrainFilter>(DEFAULT_FILTER)
   const [tourOpenId, setTourOpenId] = useState<string | null>(null)
+  // #tour=… import link (e.g. a Garmin/Strava activity sent by Claude): save it and open it.
+  useEffect(() => {
+    const lt = linkedTour()
+    if (!lt || lt.points.length < 10) return
+    window.history.replaceState(null, '', location.pathname + location.search)
+    const id = `link-${lt.points[0].t}`
+    ;(async () => {
+      if (!(await dbGet<Tour>('tours', id))) {
+        const tour: Tour = { id, name: lt.name, source: 'link', sport: 'Backcountry ski', importedAt: new Date().toISOString(), points: lt.points, analysis: await analyseTour(lt.points, runoutRef.current) }
+        await dbPut('tours', tour)
+      }
+      setTourOpenId(id); setPanel('tours')
+    })().catch(() => {})
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const recording = useSyncExternalStore(subscribeRecorder, getRecording)
   useEffect(() => { setAlertAlpha(runout) }, [runout])
   // Keep the screen on in field mode: a locked iPhone stops GPS and sound for web pages.
@@ -437,7 +454,7 @@ export default function App() {
         <SkiFrom map={mapRef.current} at={skiAt} alpha={runout} parking={parking} onClose={() => setSkiAt(null)} />
       )}
       {fly && mapRef.current && (
-        <FlyThrough map={mapRef.current} samples={fly.samples} name={fly.name} times={fly.times} startAt={fly.startAt} onClose={() => setFly(null)}
+        <FlyThrough map={mapRef.current} samples={fly.samples} name={fly.name} times={fly.times} startAt={fly.startAt} tourId={fly.tourId} onClose={() => setFly(null)}
           ensure3d={() => { if (!terrain3d) toggle3d(true) }} />
       )}
 
@@ -458,7 +475,7 @@ export default function App() {
       {panel === 'tours' && (
         <Suspense fallback={<LoadingSheet />}>
         <ToursPanel alpha={runout} notes={notes} openId={tourOpenId}
-          onFly={(samples, name) => { setPanel('none'); setFly({ samples, name }) }}
+          onFly={(samples, name, opts) => { setPanel('none'); setFly({ samples, name, ...opts }) }}
           onRecordStart={() => { setPanel('none'); void coneRef.current?.enable(); geoRef.current?.trigger() }}
           onClose={() => { setPanel('none'); setTourOpenId(null) }}
           onShow={(t) => mapRef.current && showTour(mapRef.current, t)} />

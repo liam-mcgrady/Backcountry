@@ -9,7 +9,7 @@ import { aspectName, queryPoint } from './terrain'
 export type Tour = {
   id: string
   name: string
-  source: 'fit' | 'gpx' | 'live'
+  source: 'fit' | 'gpx' | 'live' | 'link'
   sport: string | null
   importedAt: string
   points: TrackPoint[]

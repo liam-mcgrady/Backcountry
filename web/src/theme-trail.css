@@ -167,3 +167,23 @@ table.pitches tr.x2 td { background: #fdecec; color: var(--bad); font-weight: 60
 .ask-filters select, .ask-filters input { font: inherit; font-size: 15px; padding: 7px 8px; border-radius: 9px; border: 1px solid var(--line, #dfe6d9); background: #fff; color: var(--ink); }
 .fc-align { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
 .fc-need { background: #fff4d6; color: #6b4300; border-radius: 9px; padding: 7px 9px; margin: 0; }
+.fly-moments { display: flex; gap: 8px; margin-top: 8px; }
+.fly-moments > * { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn-like { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line, #dfe6d9); background: #fff; font-weight: 600; cursor: pointer; }
+.moment-chips { display: flex; gap: 6px; overflow-x: auto; margin-top: 6px; padding-bottom: 2px; }
+.moment-chips .chip { white-space: nowrap; }
+.moment-chips .chip.on { background: var(--accent); color: #fff; }
+.moment-card { position: fixed; z-index: 30; left: 12px; right: 12px; top: calc(70px + env(safe-area-inset-top)); max-height: 52vh; overflow: auto; padding: 12px; border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
+@media (min-width: 768px) { .moment-card { left: auto; right: 16px; width: 380px; } }
+.moment-note { margin: 0; white-space: pre-wrap; font-size: 15px; }
+.moment-media { display: flex; gap: 8px; overflow-x: auto; }
+.moment-media img, .moment-media video { height: 180px; border-radius: 10px; flex: none; max-width: 85%; object-fit: cover; background: #000; }
+.moment-media.small img, .moment-media.small video { height: 72px; width: 72px; }
+.moment-media .thumb { position: relative; flex: none; }
+.moment-media .thumb button { position: absolute; top: 2px; right: 2px; background: rgba(0,0,0,.55); color: #fff; border-radius: 99px; padding: 2px; }
+.moment-card textarea { font: inherit; font-size: 15px; padding: 8px; border-radius: 10px; border: 1px solid var(--line, #dfe6d9); }
+.moment-pin { width: 38px; height: 38px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); background: var(--accent, #2f6b2f) center / cover no-repeat; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; padding: 0; }
+.moment-card { background: #fff; box-shadow: 0 8px 28px rgba(0,0,0,.25); color: var(--ink); }
+.moment-card .fly-head .row { display: flex; gap: 4px; }
+.moment-card .fly-head .link { width: 34px; height: 34px; min-width: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #f1f4ee; border: none; box-shadow: none; }
+.moment-chips .chip { flex: none; width: auto; min-width: 0; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line, #dfe6d9); background: #fff; font-size: 13px; font-weight: 600; line-height: 1.2; }

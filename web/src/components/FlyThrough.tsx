@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap } from 'maplibre-gl'
-import { Pause, Play, RotateCcw, X } from 'lucide-react'
+import { ImagePlus, MessageSquarePlus, Pause, Play, RotateCcw, X } from 'lucide-react'
+import { MomentCard, MomentEditor } from './Moments'
+import { captureTime, deleteMoment, listMoments, newId, saveMoment, toMedia, type Moment } from '../lib/moments'
 import { RouteProfile } from './RouteProfile'
 import type { RouteSample } from '../lib/route'
 import { setRouteCursor } from '../lib/routeLayer'
@@ -57,7 +60,9 @@ const fmtDur = (s: number) => { const m = Math.round(s / 60); return m >= 60 ? `
  * Fly the camera along a route or tour over 3D terrain, like watching it from a helicopter
  * following you. Drag the map to look around (it pauses); press play to carry on.
  */
-export function FlyThrough({ map, samples, name, onClose, ensure3d, times: givenTimes, startAt }: {
+export function FlyThrough({ map, samples, name, onClose, ensure3d, times: givenTimes, startAt, tourId }: {
+  /** A recorded tour: enables moments (notes, photos, videos) along the recap. */
+  tourId?: string
   map: MlMap
   samples: RouteSample[]
   name: string
@@ -75,6 +80,13 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
   const totalT = times.at(-1) ?? 0
   const tRef = useRef(0)
   const [t, setT] = useState(0)
+  const [moments, setMoments] = useState<Moment[]>([])
+  const momentsRef = useRef<Moment[]>([])
+  momentsRef.current = moments
+  const [showing, setShowing] = useState<Moment | null>(null)
+  const [editing, setEditing] = useState<Moment | null>(null)
+  const [placing, setPlacing] = useState('')
+  useEffect(() => { if (tourId) listMoments(tourId).then(setMoments).catch(() => {}) }, [tourId])
   const [here, setHere] = useState<{ slope: number; aspect: number } | null>(null)
   const dRef = useRef(0)
   const bearingRef = useRef<number | null>(null)
@@ -113,8 +125,14 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
       if (now - t0 < startDelay) { last = now; return }
       const dt = Math.min(0.25, (now - last) / 1000)
       last = now
-      let nt = tRef.current + dt * 60 * speed
-      if (nt >= totalT) { nt = totalT; setPlaying(false) }
+      // Recaps: rush through stops (less than 15 m moved in the next minute of the tour).
+      const d0 = distAt(samples, times, tRef.current)
+      const still = tourId && distAt(samples, times, tRef.current + 60) - d0 < 15
+      let nt = tRef.current + dt * 60 * speed * (still ? 12 : 1)
+      if (nt >= totalT) { nt = totalT; setPlaying(false); cancelAnimationFrame(raf) }
+      // Reaching a moment: stop there and show it.
+      const hit = momentsRef.current.find((m) => m.t > tRef.current && m.t <= nt)
+      if (hit) { nt = hit.t; setPlaying(false); setShowing(hit); cancelAnimationFrame(raf) } // stop now, not a frame later
       tRef.current = nt
       const nd = distAt(samples, times, nt)
       dRef.current = nd
@@ -134,7 +152,7 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [playing, speed, samples, total, totalT, times, map])
+  }, [playing, speed, samples, total, totalT, times, map, tourId])
 
   // Slope and aspect under the cursor (a few times a second).
   useEffect(() => {
@@ -155,12 +173,71 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
     setRouteCursor(map, samples[i])
   }
 
+  const pointAt = (tt: number) => at(samples, distAt(samples, times, tt))
+  const jumpTo = (tt: number) => {
+    setPlaying(false)
+    tRef.current = tt; setT(tt)
+    const d2 = distAt(samples, times, tt); dRef.current = d2; setD(d2)
+    const p = at(samples, d2)
+    map.easeTo({ center: [p.lng, p.lat], duration: 400 })
+    setRouteCursor(map, p)
+  }
+  const blank = (tt: number): Moment => { const p = pointAt(tt); return { id: newId(), tourId: tourId!, t: tt, lng: p.lng, lat: p.lat, note: '', media: [], createdAt: new Date().toISOString() } }
+  const store = async (m: Moment) => {
+    await saveMoment(m)
+    setMoments((ms) => [...ms.filter((x) => x.id !== m.id), m].sort((a, b) => a.t - b.t))
+  }
+  /** Photos/videos from the library: each placed where you were when it was taken. */
+  const addMedia = async (files: File[]) => {
+    if (!startAt) return
+    const t0 = startAt.getTime(), t1 = t0 + totalT * 1000
+    let placed = 0, here = 0
+    setPlacing(`Placing ${files.length} file${files.length > 1 ? 's' : ''}…`)
+    for (const f of files) {
+      const when = await captureTime(f, t0, t1)
+      const inTour = when != null && when >= t0 - 15 * 60_000 && when <= t1 + 15 * 60_000
+      const tt = inTour ? Math.min(totalT, Math.max(0, (when - t0) / 1000)) : tRef.current
+      inTour ? placed++ : here++
+      // Join a moment within 2 minutes of tour time, else start a new one.
+      const near = momentsRef.current.find((m) => Math.abs(m.t - tt) < 120)
+      await store(near ? { ...near, media: [...near.media, toMedia(f)] } : { ...blank(tt), media: [toMedia(f)] })
+    }
+    setPlacing(`${placed} placed by the time taken${here ? `, ${here} without a time put at the current point` : ''}.`)
+    setTimeout(() => setPlacing(''), 6000)
+  }
+
+  // Moment markers on the map (a photo thumbnail, or a note icon).
+  useEffect(() => {
+    const urls: string[] = []
+    const markers = moments.map((m) => {
+      const el = document.createElement('button')
+      el.className = 'moment-pin'
+      const photo = m.media.find((x) => x.kind === 'photo')
+      if (photo) { const u = URL.createObjectURL(photo.blob); urls.push(u); el.style.backgroundImage = `url(${u})` }
+      else el.textContent = m.media.length ? '▶' : '✎'
+      el.onclick = (e) => { e.stopPropagation(); jumpTo(m.t); setShowing(m) }
+      return new maplibregl.Marker({ element: el }).setLngLat([m.lng, m.lat]).addTo(map)
+    })
+    return () => { markers.forEach((mk) => mk.remove()); urls.forEach((u) => URL.revokeObjectURL(u)) }
+  }, [moments, map]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // What you're doing right now: climbing, skiing or a transition stop.
   const k = Math.max(0, Math.min(times.length - 2, times.findIndex((x) => x > t) - 1))
   const dz = (samples[k + 1]?.ele ?? 0) - (samples[k]?.ele ?? 0)
   const phase = samples[k + 1] && samples[k + 1].d === samples[k].d ? 'transition' : dz > 0.3 ? 'skinning up' : dz < -0.3 ? 'skiing down' : 'flat'
   const exp = ['Clear of avalanche terrain', 'Below avalanche terrain', 'In avalanche terrain'][s?.exposure ?? 0]
   return (
+    <>
+    {showing && !editing && (
+      <MomentCard m={showing} startAt={startAt}
+        onContinue={() => { setShowing(null); setPlaying(true) }}
+        onEdit={() => setEditing(showing)}
+        onDelete={async () => { await deleteMoment(showing.id); setMoments((ms) => ms.filter((x) => x.id !== showing.id)); setShowing(null) }} />
+    )}
+    {editing && (
+      <MomentEditor m={editing} startAt={startAt} onCancel={() => setEditing(null)}
+        onSave={async (m) => { await store(m); setEditing(null); setShowing(m) }} />
+    )}
     <div className="flycard glass-light">
       <div className="fly-head">
         <b>{name}</b>
@@ -189,10 +266,32 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
           {SPEEDS.map((x) => <button key={x} className={x === speed ? 'on' : ''} onClick={() => setSpeed(x)}>{x * 60}×</button>)}
         </div>
       </div>
-      <p className="muted small fly-hint">Plays at the expected pace: slow on the climbs, quick on the descents, with stops for transitions. Drag the map to look around (pauses); drag along the profile to jump.</p>
+      {tourId && (
+        <div className="fly-moments">
+          <button onClick={() => { setPlaying(false); setShowing(null); setEditing(blank(tRef.current)) }}><MessageSquarePlus size={16} /> Note here</button>
+          <label className="btn-like"><ImagePlus size={16} /> Photos &amp; videos
+            <input type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; void addMedia(fs) }} />
+          </label>
+        </div>
+      )}
+      {placing && <p className="small muted">{placing}</p>}
+      {moments.length > 0 && (
+        <div className="moment-chips">
+          {moments.map((m) => (
+            <button key={m.id} className={`chip ${showing?.id === m.id ? 'on' : ''}`} onClick={() => { jumpTo(m.t); setShowing(m) }}>
+              {fmtClockShort(startAt, m.t)} {m.media.length ? `📷${m.media.length}` : ''}{m.note ? ' ✎' : ''}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="muted small fly-hint">{tourId ? 'Replays your tour at its real pace (stops sped up). It pauses at each moment; add notes, photos and videos as you go. ' : ''}{tourId ? '' : 'Plays at the expected pace: slow on the climbs, quick on the descents, with stops for transitions. '}Drag the map to look around (pauses); drag along the profile to jump.</p>
     </div>
+    </>
   )
 }
+
+const fmtClockShort = (start: Date | null | undefined, t: number) =>
+  start ? new Date(start.getTime() + t * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(' ', '').toLowerCase() : fmtDur(t)
 
 /** Turn a recorded/imported tour into samples for the fly-through. */
 export function tourSamples(points: { lat: number; lng: number; ele: number | null }[], exposure?: number[]): RouteSample[] {
