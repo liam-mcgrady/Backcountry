@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap } from 'maplibre-gl'
-import { Download, Pencil, Play, Plus, Route as RouteIcon, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
+import { Download, Film, Pencil, Play, Plus, Route as RouteIcon, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
 import { Sheet } from './Sheet'
 import { RouteProfile, sampleReadout } from './RouteProfile'
 import { dbAll, dbDelete, dbPut } from '../lib/db'
@@ -71,6 +71,8 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
   const [cursor, setCursor] = useState<number | null>(null)
   // A pitch picked in the descent table, highlighted on the map.
   const [picked, setPicked] = useState<string | null>(null)
+  // Opened from a fly-over link: play the fly-through once the route is analysed.
+  const flyOnLoad = useRef<string | null>(null)
   // Today's avalanche forecast, to check the route against.
   const [fc, setFc] = useState<AvyForecast | null | undefined>(undefined)
   useEffect(() => { loadForecast().then(setFc).catch(() => setFc(null)) }, [])
@@ -89,6 +91,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
   useEffect(() => {
     const sh = sharedRoute()
     if (!sh) return
+    if (sh.fly) flyOnLoad.current = sh.key
     const now = new Date().toISOString()
     const r: PlannedRoute = { id: sh.key, name: sh.name, createdAt: now, updatedAt: now, waypoints: sh.waypoints, notes: sh.note || undefined }
     dbPut('routes', r).then(() => {
@@ -198,6 +201,12 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
     }, mode === 'draw' ? 350 : 0)
     return () => { alive = false; clearTimeout(t) }
   }, [map, route, alpha, climbRate, descentRate, mode])
+
+  useEffect(() => {
+    if (!analysis || !route || flyOnLoad.current !== route.id) return
+    flyOnLoad.current = null
+    onFly(analysis.samples, route.name)
+  }, [analysis, route]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setRouteCursor(map, cursor != null && analysis ? analysis.samples[cursor] ?? null : null)
@@ -413,6 +422,10 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
                 routeLink(route.name, route.waypoints, route.notes))
               if (res === 'copied') setMsg('Link copied: paste it into a message.')
             }}><Share2 size={15} /> Share</button>
+            <button title="A link that opens straight into the 3D fly-over" onClick={async () => {
+              const res = await shareLink(`${route.name}: fly-over`, `${route.name}: 3D fly-over`, routeLink(route.name, route.waypoints, route.notes, { fly: true }))
+              if (res === 'copied') setMsg('Fly-over link copied: paste it into a message.')
+            }}><Film size={15} /> Share fly-over</button>
             <button onClick={() => downloadFile(new File([routeGPX(route, a)], `${route.name.replace(/[^\w-]+/g, '_')}.gpx`, { type: 'application/gpx+xml' }))}><Download size={15} /> GPX</button>
             <button className="danger" onClick={async () => {
               if (!confirm(`Delete "${route.name}"?`)) return

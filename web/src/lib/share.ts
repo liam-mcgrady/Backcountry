@@ -33,17 +33,18 @@ export function decodePolyline(s: string, precision = 5): LngLat[] {
 }
 
 /** A link that opens this route in the app. */
-export function routeLink(name: string, pts: LngLat[], note?: string) {
+export function routeLink(name: string, pts: LngLat[], note?: string, opts: { fly?: boolean } = {}) {
   const line = simplify(pts, 0.00002) // ~2 m: keeps the shape, shortens the link
   const u = new URL(`${location.origin}${import.meta.env.BASE_URL}`)
   u.searchParams.set('route', encodePolyline(line))
   u.searchParams.set('name', name)
   if (note) u.searchParams.set('note', note)
+  if (opts.fly) u.searchParams.set('fly', '1') // open straight into the 3D fly-over
   return u.toString()
 }
 
 /** Shared route in this page's URL, if any. */
-export function sharedRoute(): { name: string; waypoints: LngLat[]; note: string; key: string } | null {
+export function sharedRoute(): { name: string; waypoints: LngLat[]; note: string; key: string; fly: boolean } | null {
   const q = new URLSearchParams(location.search)
   const r = q.get('route')
   if (!r) return null
@@ -52,7 +53,7 @@ export function sharedRoute(): { name: string; waypoints: LngLat[]; note: string
     if (waypoints.length < 2) return null
     let h = 0
     for (let i = 0; i < r.length; i++) h = (h * 31 + r.charCodeAt(i)) | 0
-    return { name: q.get('name') || 'Shared route', waypoints, note: q.get('note') ?? '', key: `shared-${(h >>> 0).toString(36)}` }
+    return { name: q.get('name') || 'Shared route', waypoints, note: q.get('note') ?? '', key: `shared-${(h >>> 0).toString(36)}`, fly: q.get('fly') === '1' }
   } catch {
     return null
   }
