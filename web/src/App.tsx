@@ -9,7 +9,7 @@ import './theme-trail.css'
 import {
   CloudSnow, Compass, Download, Navigation, Route as RouteIcon, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
 } from 'lucide-react'
-import { BASEMAPS, DEFAULT_FILTER, buildStyle } from './lib/layers'
+import { BASEMAPS, DEFAULT_FILTER, NATURAL, NATURAL_LAYERS, buildStyle } from './lib/layers'
 import { TerrainFilterControls } from './components/TerrainFilter'
 import { Sheet } from './components/Sheet'
 import { SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel'
@@ -296,6 +296,7 @@ export default function App() {
     if (!map || !mapReady) return
     {
       for (const b of BASEMAPS) map.setLayoutProperty(b.id, 'visibility', b.id === basemap ? 'visible' : 'none')
+      for (const id of NATURAL_LAYERS) map.setLayoutProperty(id, 'visibility', basemap === NATURAL.id || (id === 'peaks' && basemap === 'usgs-imagery') ? 'visible' : 'none')
       map.setLayoutProperty('slope', 'visibility', slopeOn ? 'visible' : 'none')
       map.setPaintProperty('slope', 'raster-opacity', slopeOpacity)
       map.setLayoutProperty('aspect', 'visibility', aspectOn ? 'visible' : 'none')
@@ -381,6 +382,7 @@ export default function App() {
             ))}
           </div>
           <span className="sep" />
+          <button className={basemap === NATURAL.id ? 'on' : ''} onClick={() => setBasemap(basemap === NATURAL.id ? 'usgs-topo' : NATURAL.id)}>Natural</button>
           <button className={basemap === 'usgs-imagery' ? 'on' : ''} onClick={() => setBasemap(basemap === 'usgs-imagery' ? 'usgs-topo' : 'usgs-imagery')}>Satellite</button>
         </div>
       )}
@@ -405,7 +407,7 @@ export default function App() {
           </button>
           <h3>Base map</h3>
           <div className="seg">
-            {BASEMAPS.map((b) => (
+            {[NATURAL, ...BASEMAPS].map((b) => (
               <button key={b.id} className={b.id === basemap ? 'on' : ''} onClick={() => setBasemap(b.id)}>{b.name}</button>
             ))}
           </div>
@@ -581,7 +583,7 @@ function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getV
   const [status, setStatus] = useState('')
   const [usage, setUsage] = useState<string>('')
   const abortRef = useRef<AbortController | null>(null)
-  const base = BASEMAPS.find((b) => b.id === basemap)!
+  const base = BASEMAPS.find((b) => b.id === basemap) ?? BASEMAPS[0]
   const offlineBase = base.offline ? base : BASEMAPS[0]
 
   const refreshUsage = async () => {

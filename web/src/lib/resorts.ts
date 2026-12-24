@@ -22,7 +22,7 @@ export const DIFF = {
 
 const diffColor = ['match', ['get', 'diff'], ...Object.entries(DIFF).flatMap(([k, v]) => [k, v.color]), '#64748b'] as never
 const FONT = ['Noto Sans Regular']
-const FONT_B = ['Noto Sans Medium']
+export const FONT_B = ['Noto Sans Medium']
 const vis = (on: boolean) => (on ? 'visible' : 'none') as 'visible' | 'none'
 
 export const resortSource: SourceSpecification = {

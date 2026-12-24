@@ -1,4 +1,4 @@
-import { GLYPHS, resortLayers, resortSource } from './resorts'
+import { FONT_B, GLYPHS, resortLayers, resortSource } from './resorts'
 import type { StyleSpecification } from 'maplibre-gl'
 import { DEM_URL, DEM_MAX_ZOOM } from './terrain'
 import { DEFAULT_RUNOUT, exposureTiles } from './exposure'
@@ -43,6 +43,15 @@ export const BASEMAPS: Basemap[] = [
   },
 ]
 
+/**
+ * "Natural" base map: real ground colour (USGS aerial imagery, softened) with sun-and-shadow
+ * relief from the elevation model, and the USGS Topo drawn faintly on top so contours,
+ * peak names, trails and roads stay readable. Not a separate download: it reuses the
+ * Topo and Satellite tiles (so it works offline wherever both are saved).
+ */
+export const NATURAL = { id: 'natural', name: 'Natural' }
+export const NATURAL_LAYERS = ['natural-imagery', 'natural-relief', 'natural-topo', 'peaks'] as const
+
 /** Shading layers are drawn smoothly (interpolated) up to this zoom, past the DEM's own max. */
 const SHADE_MAX_ZOOM = 17
 
@@ -73,6 +82,7 @@ export function buildStyle(): StyleSpecification {
   sources['aspect'] = { type: 'raster', tiles: ['aspect://{z}/{x}/{y}'], tileSize: 256, maxzoom: SHADE_MAX_ZOOM }
 
   sources['resorts'] = resortSource
+  sources['peaks'] = { type: 'geojson', data: `${import.meta.env.BASE_URL}data/peaks.geojson`, attribution: '© OpenStreetMap contributors' }
   return {
     version: 8,
     glyphs: GLYPHS,
@@ -95,6 +105,21 @@ export function buildStyle(): StyleSpecification {
         layout: { visibility: (i === 0 ? 'visible' : 'none') as 'visible' | 'none' },
       })),
       {
+        id: 'natural-imagery', type: 'raster', source: 'usgs-imagery', layout: { visibility: 'none' },
+        paint: { 'raster-saturation': -0.15, 'raster-contrast': -0.08, 'raster-brightness-min': 0.06 },
+      },
+      {
+        id: 'natural-relief', type: 'hillshade', source: 'dem', layout: { visibility: 'none' },
+        paint: {
+          'hillshade-method': 'multidirectional',
+          'hillshade-exaggeration': 0.45,
+          'hillshade-highlight-color': 'rgba(255,250,235,0.55)',
+          'hillshade-shadow-color': 'rgba(40,38,30,0.55)',
+          'hillshade-accent-color': 'rgba(60,55,40,0.3)',
+        },
+      },
+      { id: 'natural-topo', type: 'raster', source: 'usgs-topo', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.38, 'raster-contrast': 0.2 } },
+      {
         id: 'hillshade',
         type: 'hillshade',
         source: 'dem',
@@ -106,6 +131,18 @@ export function buildStyle(): StyleSpecification {
       { id: 'slope', type: 'raster', source: 'slope', layout: { visibility: 'visible' }, paint: { 'raster-opacity': 0.55, 'raster-resampling': 'nearest' } },
       { id: 'match', type: 'raster', source: 'match', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.8, 'raster-resampling': 'nearest' } },
       ...resortLayers(true),
+      {
+        // Named peaks and passes, crisp on the Natural and Satellite maps (the Topo prints its own).
+        id: 'peaks', type: 'symbol', source: 'peaks', minzoom: 11,
+        layout: {
+          visibility: 'none',
+          'text-field': ['case', ['all', ['==', ['get', 'kind'], 'peak'], ['has', 'ft'], ['!=', ['get', 'ft'], null]],
+            ['format', '▲ ', {}, ['get', 'name'], {}, '\n', {}, ['concat', ['to-string', ['get', 'ft']], '′'], { 'font-scale': 0.8 }],
+            ['concat', ['get', 'name']]],
+          'text-font': FONT_B, 'text-size': 13, 'text-anchor': 'bottom', 'text-max-width': 9,
+        },
+        paint: { 'text-color': '#2a2a22', 'text-halo-color': 'rgba(255,255,255,0.9)', 'text-halo-width': 1.6 },
+      },
     ],
   }
 }
