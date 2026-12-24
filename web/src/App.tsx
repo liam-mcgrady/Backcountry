@@ -35,6 +35,7 @@ import { analyseTour, type Tour } from './lib/tour'
 import { dbGet, dbPut } from './lib/db'
 import { finePointer, installTrackpadGestures, setTurnDir, turnDir } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
+import { addMyTracksLayer, myTracksOn, setMyTracksVisible } from './lib/myTracks'
 import { SosSheet } from './components/SosSheet'
 import { SkiFrom } from './components/SkiFrom'
 import type { DescentTarget } from './lib/descent'
@@ -88,6 +89,7 @@ export default function App() {
   runoutRef.current = runout
   const [hillshadeOn, setHillshadeOn] = useState(false)
   const [resortsOn, setResortsOn] = useState(true)
+  const [tracksOn, setTracksOn] = useState(myTracksOn)
   // Opens in 3D (a shared route link then shows the route in 3D); relief at true scale.
   const [terrain3d, setTerrain3d] = useState(true)
   const [exaggeration, setExaggeration] = useState(1)
@@ -187,6 +189,7 @@ export default function App() {
     map.once('load', () => {
       addAvalancheLayer(map)
       addTourLayer(map)
+      addMyTracksLayer(map)
       addLiveLayer(map)
       addRouteLayer(map)
       addNotesLayer(map)
@@ -414,6 +417,10 @@ export default function App() {
             ))}
           </div>
           <h3>Overlays</h3>
+          <label>
+            <input type="checkbox" checked={tracksOn} onChange={(e) => { setTracksOn(e.target.checked); if (mapRef.current) setMyTracksVisible(mapRef.current, e.target.checked) }} />
+            My tracks (every tour you've saved; dashed = skinning up, solid = skiing down)
+          </label>
           <label>
             <input type="checkbox" checked={exposureOn} onChange={(e) => {
               setExposureOn(e.target.checked)

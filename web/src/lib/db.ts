@@ -32,5 +32,6 @@ function tx<T>(store: StoreName, mode: IDBTransactionMode, fn: (s: IDBObjectStor
 
 export const dbAll = <T>(store: StoreName) => tx<T[]>(store, 'readonly', (s) => s.getAll() as IDBRequest<T[]>)
 export const dbGet = <T>(store: StoreName, id: string) => tx<T | undefined>(store, 'readonly', (s) => s.get(id))
-export const dbPut = <T extends { id: string }>(store: StoreName, v: T) => tx(store, 'readwrite', (s) => s.put(v))
-export const dbDelete = (store: StoreName, id: string) => tx(store, 'readwrite', (s) => s.delete(id))
+const changed = (store: StoreName) => { if (store === 'tours') window.dispatchEvent(new Event('tours-changed')) }
+export const dbPut = <T extends { id: string }>(store: StoreName, v: T) => tx(store, 'readwrite', (s) => s.put(v)).then((r) => { changed(store); return r })
+export const dbDelete = (store: StoreName, id: string) => tx(store, 'readwrite', (s) => s.delete(id)).then((r) => { changed(store); return r })

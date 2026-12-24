@@ -1,0 +1,56 @@
+// "My tracks": every tour saved on this device, always drawn on the map, so you build a
+// picture of where you've been. Dashed while climbing, solid while skiing down. Tracks stay on
+// the device (IndexedDB); nothing is uploaded.
+import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl'
+import { dbAll } from './db'
+import type { Tour } from './tour'
+import { FONT_B } from './resorts'
+
+export const MY_TRACKS_KEY = 'backcountry.myTracks'
+export const myTracksOn = () => localStorage.getItem(MY_TRACKS_KEY) !== '0'
+const LAYERS = ['my-tracks-casing', 'my-tracks-ski', 'my-tracks-skin', 'my-tracks-label']
+
+export function addMyTracksLayer(map: MlMap) {
+  if (map.getSource('my-tracks')) return
+  map.addSource('my-tracks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+  const before = map.getLayer('tour-casing') ? 'tour-casing' : undefined
+  const width = ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 3.5, 17, 5] as unknown as number
+  map.addLayer({ id: 'my-tracks-casing', type: 'line', source: 'my-tracks', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-opacity': 0.9, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 6, 17, 8] } }, before)
+  map.addLayer({ id: 'my-tracks-ski', type: 'line', source: 'my-tracks', filter: ['==', ['get', 'kind'], 'down'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c2185b', 'line-width': width } }, before)
+  map.addLayer({ id: 'my-tracks-skin', type: 'line', source: 'my-tracks', filter: ['!=', ['get', 'kind'], 'down'],
+    layout: { 'line-join': 'round' }, paint: { 'line-color': '#c2185b', 'line-width': width, 'line-dasharray': [1.4, 1] } }, before)
+  map.addLayer({ id: 'my-tracks-label', type: 'symbol', source: 'my-tracks', minzoom: 12, filter: ['==', ['get', 'first'], 1],
+    layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': FONT_B, 'text-size': 11.5, 'text-offset': [0, -1.1], 'symbol-spacing': 400 },
+    paint: { 'text-color': '#880e4f', 'text-halo-color': '#fff', 'text-halo-width': 2 } }, before)
+  setMyTracksVisible(map, myTracksOn())
+  refreshMyTracks(map)
+  window.addEventListener('tours-changed', () => refreshMyTracks(map))
+}
+
+export function setMyTracksVisible(map: MlMap, on: boolean) {
+  localStorage.setItem(MY_TRACKS_KEY, on ? '1' : '0')
+  for (const id of LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
+}
+
+export async function refreshMyTracks(map: MlMap) {
+  const tours = await dbAll<Tour>('tours').catch(() => [] as Tour[])
+  const features: { type: 'Feature'; properties: Record<string, string | number>; geometry: { type: 'LineString'; coordinates: number[][] } }[] = []
+  for (const t of tours) {
+    const pts = t.points.filter((p) => p.lat && p.lng)
+    if (pts.length < 2) continue
+    // Climb / descent from the tour's analysis; anything else counts as climbing (dashed).
+    const kind: string[] = new Array(pts.length).fill('up')
+    for (const s of t.analysis?.segments ?? []) if (s.kind === 'descent') for (let i = s.i0; i <= s.i1 && i < kind.length; i++) kind[i] = 'down'
+    let cur: number[][] = [[pts[0].lng, pts[0].lat]], k = kind[0], first = 1
+    for (let i = 1; i < pts.length; i++) {
+      cur.push([pts[i].lng, pts[i].lat])
+      if (i === pts.length - 1 || kind[i + 1] !== k) {
+        features.push({ type: 'Feature', properties: { kind: k, name: t.name, first }, geometry: { type: 'LineString', coordinates: cur } })
+        first = 0; cur = [[pts[i].lng, pts[i].lat]]; k = kind[i + 1]
+      }
+    }
+  }
+  ;(map.getSource('my-tracks') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features })
+}
