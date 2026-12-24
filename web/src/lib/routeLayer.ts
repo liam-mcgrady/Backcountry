@@ -89,7 +89,9 @@ export function addRouteLayer(map: MlMap) {
 }
 
 /** Draw the route; with samples, split it into segments coloured by avalanche exposure. */
+export let shownRoute: LngLat[] = []
 export function setRouteLine(map: MlMap, wps: LngLat[], samples?: RouteSample[] | null) {
+  shownRoute = samples && samples.length > 1 ? samples.map((x) => [x.lng, x.lat] as LngLat) : wps
   const src = map.getSource('route') as GeoJSONSource | undefined
   if (!src) return
   const fc = empty()

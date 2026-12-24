@@ -58,18 +58,26 @@ export function installTrackpadGestures(map: MlMap) {
     else map.setPitch(Math.max(0, Math.min(map.getMaxPitch(), map.getPitch() - d * scale * 0.5)))
   }, { capture: true, passive: false })
 
-  // Safari only: native trackpad rotation.
-  let startBearing = 0
+  // Safari only: native trackpad rotation. iPhone/iPad Safari fires the same gesture events
+  // for two-finger touches too; there MapLibre's own touch pinch/rotate must win, so ignore
+  // gestures while a finger is on the screen.
+  let startBearing = 0, fingers = 0
+  const count = (e: TouchEvent) => { fingers = e.touches.length }
+  el.addEventListener('touchstart', count, { passive: true, capture: true })
+  el.addEventListener('touchend', count, { passive: true, capture: true })
+  el.addEventListener('touchcancel', count, { passive: true, capture: true })
   el.addEventListener('gesturestart', (e) => {
+    if (fingers) return
     e.preventDefault()
     startBearing = map.getBearing()
   })
   el.addEventListener('gesturechange', (e) => {
+    if (fingers) return
     e.preventDefault()
     const g = e as GestureEvent
     if (Math.abs(g.rotation) > 2) map.setBearing(startBearing - g.rotation)
   })
-  el.addEventListener('gestureend', (e) => e.preventDefault())
+  el.addEventListener('gestureend', (e) => { if (!fingers) e.preventDefault() })
 }
 
 /** True on a laptop/desktop (mouse or trackpad), false on phones and tablets. */

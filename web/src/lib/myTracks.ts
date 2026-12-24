@@ -34,12 +34,15 @@ export function setMyTracksVisible(map: MlMap, on: boolean) {
   for (const id of LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
 }
 
+export let trackLines: [number, number][][] = []
 export async function refreshMyTracks(map: MlMap) {
   const tours = await dbAll<Tour>('tours').catch(() => [] as Tour[])
+  const lines: [number, number][][] = []
   const features: { type: 'Feature'; properties: Record<string, string | number>; geometry: { type: 'LineString'; coordinates: number[][] } }[] = []
   for (const t of tours) {
     const pts = t.points.filter((p) => p.lat && p.lng)
     if (pts.length < 2) continue
+    lines.push(pts.map((p) => [p.lng, p.lat]))
     // Climb / descent from the tour's analysis; anything else counts as climbing (dashed).
     const kind: string[] = new Array(pts.length).fill('up')
     for (const s of t.analysis?.segments ?? []) if (s.kind === 'descent') for (let i = s.i0; i <= s.i1 && i < kind.length; i++) kind[i] = 'down'
@@ -52,5 +55,6 @@ export async function refreshMyTracks(map: MlMap) {
       }
     }
   }
+  trackLines = lines
   ;(map.getSource('my-tracks') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features })
 }

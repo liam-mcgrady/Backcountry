@@ -23,7 +23,9 @@ export function addTourLayer(map: MlMap) {
   })
 }
 
+export let shownTour: [number, number][] = []
 export function showTour(map: MlMap, tour: Tour | null) {
+  shownTour = tour ? tour.points.map((p) => [p.lng, p.lat] as [number, number]) : []
   const src = map.getSource('tour') as GeoJSONSource | undefined
   if (!src) return
   if (!tour) return src.setData({ type: 'FeatureCollection', features: [] })

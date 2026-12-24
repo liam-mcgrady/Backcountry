@@ -215,3 +215,8 @@ html, body { overscroll-behavior-x: none; }
 .phase-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 8px 0 4px; }
 .phase-sum i { display: inline-block; width: 26px; height: 0; vertical-align: middle; border-top: 5px solid #2563eb; margin-right: 3px; }
 .phase-sum i.ph-skin { border-top-style: dashed; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 74px); z-index: 30; max-width: min(92vw, 420px); padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.35; background: rgba(17, 24, 39, .88); color: #fff; }
+.view3d .from-me { font-weight: 700; }
+.you-marker { display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.you-marker span { background: #2563eb; color: #fff; font: 700 12px/1 system-ui, sans-serif; padding: 5px 8px; border-radius: 10px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.you-marker::after { content: ''; width: 2px; height: 18px; background: #2563eb; }

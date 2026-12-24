@@ -35,6 +35,7 @@ import { analyseTour, type Tour } from './lib/tour'
 import { dbGet, dbPut } from './lib/db'
 import { finePointer, installTrackpadGestures, setTurnDir, turnDir } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
+import { viewFromMe } from './lib/viewFromMe'
 import { addMyTracksLayer, myTracksOn, setMyTracksVisible } from './lib/myTracks'
 import { SosSheet } from './components/SosSheet'
 import { SkiFrom } from './components/SkiFrom'
@@ -97,6 +98,9 @@ export default function App() {
   const [filterOn, setFilterOn] = useState(false)
   const [filter, setFilter] = useState<TerrainFilter>(DEFAULT_FILTER)
   const [tourOpenId, setTourOpenId] = useState<string | null>(null)
+  const [toast, setToastRaw] = useState<string | null>(null)
+  const toastTimer = useRef(0)
+  const setToast = (t: string) => { setToastRaw(t); clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToastRaw(null), 5000) }
   // Back from Strava sign-in, then a quiet check for new tours a few seconds after opening.
   useEffect(() => {
     const msg = takeCallback()
@@ -183,6 +187,7 @@ export default function App() {
       zoom: 12,
       pitch: 60,
       maxPitch: 85,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 2), // 3× phones: a third of the pixels, much smoother 3D
       attributionControl: { compact: true },
     })
     mapRef.current = map
@@ -371,6 +376,7 @@ export default function App() {
         )}
         <button className={`fab ${terrain3d ? 'on' : ''}`} onClick={() => toggle3d(!terrain3d)} aria-label="3D terrain" title="3D terrain">3D</button>
       </div>
+      {toast && <div className="toast glass" onClick={() => setToastRaw(null)}>{toast}</div>}
       {coneState.follow && panel === 'none' && <CompassTune />}
       {terrain3d && panel === 'none' && (
         <div className={`view3d glass ${coneState.has ? 'lower' : ''}`}>
@@ -386,6 +392,10 @@ export default function App() {
                 onClick={() => mapRef.current?.easeTo({ bearing: b, pitch: Math.max(mapRef.current.getPitch(), 60), duration: 900 })}>{l}</button>
             ))}
           </div>
+          <button className="from-me" title="See it from where you're standing" onClick={async () => {
+            const m = mapRef.current; if (!m) return
+            try { setToast(await viewFromMe(m)) } catch { setToast('Turn on location for this site to see the view from where you are.') }
+          }}>From me</button>
           <span className="sep" />
           <button className={basemap === NATURAL.id ? 'on' : ''} onClick={() => setBasemap(basemap === NATURAL.id ? 'usgs-topo' : NATURAL.id)}>Natural</button>
           <button className={basemap === 'usgs-imagery' ? 'on' : ''} onClick={() => setBasemap(basemap === 'usgs-imagery' ? 'usgs-topo' : 'usgs-imagery')}>Satellite</button>
