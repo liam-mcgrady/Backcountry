@@ -6,6 +6,9 @@ import type { Map as MlMap } from 'maplibre-gl'
 // (two-finger click and drag on a Mac trackpad) or Ctrl + drag = rotate and tilt.
 //
 // Added here:
+//  - Two-finger swipe sideways orbits the view around the centre of the map (like Google
+//    Maps / Earth); up and down still zooms. Each swipe locks to whichever direction it
+//    starts in, so orbiting doesn't zoom and zooming doesn't spin the map.
 //  - Safari: the trackpad's two-finger rotate gesture rotates the map.
 //  - Any browser: Shift + scroll rotates, Option/Alt + scroll tilts. Chromium-based browsers
 //    (Chrome, Comet, Edge) don't pass the rotate gesture to web pages, so this is the stand-in.
@@ -15,8 +18,22 @@ type GestureEvent = UIEvent & { rotation: number; scale: number }
 export function installTrackpadGestures(map: MlMap) {
   const el = map.getCanvasContainer()
 
+  // Which way the current swipe is going; a pause of 250 ms starts a new swipe.
+  let axis: 'x' | 'y' | null = null, lastWheel = 0
   el.addEventListener('wheel', (e: WheelEvent) => {
-    if (e.ctrlKey || !(e.shiftKey || e.altKey)) return // pinch-zoom and plain scroll: MapLibre handles them
+    if (e.ctrlKey) return // pinch: MapLibre zooms
+    if (!(e.shiftKey || e.altKey)) {
+      const now = performance.now()
+      if (now - lastWheel > 250) axis = null
+      lastWheel = now
+      if (!axis && Math.abs(e.deltaX) + Math.abs(e.deltaY) > 0.5) axis = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 'x' : 'y'
+      if (axis !== 'x') return // up/down: MapLibre zooms
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      const scale = e.deltaMode === 1 ? 8 : 0.3 // lines (mouse wheel) vs pixels (trackpad)
+      map.setBearing(map.getBearing() + e.deltaX * scale) // orbits around the map centre
+      return
+    }
     e.preventDefault()
     e.stopImmediatePropagation()
     // macOS turns vertical scroll into horizontal while Shift is held, so use both axes.

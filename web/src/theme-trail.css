@@ -192,3 +192,6 @@ table.pitches tr.x2 td { background: #fdecec; color: var(--bad); font-weight: 60
 .sport-chips .chip.on { background: var(--accent); color: #fff; border-color: transparent; }
 .fc-card input.text { font: inherit; font-size: 15px; padding: 8px; border-radius: 9px; border: 1px solid var(--line, #dfe6d9); }
 .fc-head .link { display: inline-flex; gap: 4px; align-items: center; }
+
+/* Sideways trackpad swipes orbit the map: never turn them into browser Back/Forward. */
+html, body { overscroll-behavior-x: none; }

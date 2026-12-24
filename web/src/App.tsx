@@ -442,7 +442,7 @@ export default function App() {
           <p className="muted">Tap anywhere on the map for elevation, slope and aspect.</p>
           {finePointer() && (
             <p className="muted">
-              <b>Laptop:</b> Shift + two-finger scroll rotates, Option + scroll tilts, or click and drag with two fingers.
+              <b>Laptop:</b> swipe two fingers sideways to orbit the view, up and down to zoom. Option + scroll tilts; or click and drag with two fingers.
               Tap the compass (top right) to face north again. ◎ centres the map on you.
             </p>
           )}
