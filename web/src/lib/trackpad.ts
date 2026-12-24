@@ -28,7 +28,7 @@ export function installTrackpadGestures(map: MlMap) {
       // 3D, trackpad: free look around the centre of the screen.
       e.preventDefault()
       e.stopImmediatePropagation()
-      map.setBearing(map.getBearing() + e.deltaX * 0.3)
+      map.setBearing(map.getBearing() - e.deltaX * 0.3)
       map.setPitch(Math.max(0, Math.min(map.getMaxPitch(), map.getPitch() + e.deltaY * 0.15)))
       return
     }
@@ -41,7 +41,7 @@ export function installTrackpadGestures(map: MlMap) {
       e.preventDefault()
       e.stopImmediatePropagation()
       const scale = e.deltaMode === 1 ? 8 : 0.3 // lines (mouse wheel) vs pixels (trackpad)
-      map.setBearing(map.getBearing() + e.deltaX * scale) // orbits around the map centre
+      map.setBearing(map.getBearing() - e.deltaX * scale) // orbits around the map centre
       return
     }
     e.preventDefault()
