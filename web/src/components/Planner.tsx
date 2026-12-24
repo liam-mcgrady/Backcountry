@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap } from 'maplibre-gl'
-import { Download, Film, Pencil, Play, Plus, Route as RouteIcon, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
+import { Download, Film, Watch, Pencil, Play, Plus, Route as RouteIcon, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
 import { Sheet } from './Sheet'
 import { RouteProfile, sampleReadout } from './RouteProfile'
 import { dbAll, dbDelete, dbPut } from '../lib/db'
@@ -19,6 +19,7 @@ import type { Tour } from '../lib/tour'
 import { clockTime, daylight } from '../lib/sun'
 import { AskPlan, ForecastCard } from './AskPlan'
 import { DescentList } from './DescentList'
+import { GARMIN_COURSES_URL, coursePoints, gpxWaypoints, routeTCX } from '../lib/garmin'
 import type { Pitch } from '../lib/route'
 import { routeLink, sharedRoute, shareLink } from '../lib/share'
 import type { Candidate } from '../lib/askplan'
@@ -415,6 +416,14 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
         {msg && <p className="muted small">{msg}</p>}
         <div className="stack">
           {a && <button className="primary" onClick={() => onFly(a.samples, route.name)}><Play size={16} /> Fly through in 3D</button>}
+          {a && (
+            <button className="garmin-btn" onClick={() => {
+              const n = coursePoints(a, fc ?? null).filter((p) => p.type === 'Danger').length
+              downloadFile(new File([routeTCX(route, a, fc ?? null)], `${route.name.replace(/[^\w-]+/g, '_')}.tcx`, { type: 'application/vnd.garmin.tcx+xml' }))
+              setMsg(`Course saved with ${n} avalanche alert point${n === 1 ? '' : 's'}. In Garmin Connect (opening now): Import → choose the .tcx → Send to Device. On the watch: Navigation → Courses.`)
+              window.open(GARMIN_COURSES_URL, '_blank', 'noopener')
+            }}><Watch size={16} /> Send to Garmin (with avalanche alerts)</button>
+          )}
           <div className="row">
             <button onClick={() => { history.current = []; setMode('draw'); setCursor(null) }}><Pencil size={15} /> Edit</button>
             <button onClick={async () => {
@@ -426,7 +435,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
               const res = await shareLink(`${route.name}: fly-over`, `${route.name}: 3D fly-over`, routeLink(route.name, route.waypoints, route.notes, { fly: true }))
               if (res === 'copied') setMsg('Fly-over link copied: paste it into a message.')
             }}><Film size={15} /> Share fly-over</button>
-            <button onClick={() => downloadFile(new File([routeGPX(route, a)], `${route.name.replace(/[^\w-]+/g, '_')}.gpx`, { type: 'application/gpx+xml' }))}><Download size={15} /> GPX</button>
+            <button onClick={() => downloadFile(new File([routeGPX(route, a, a ? gpxWaypoints(a, fc ?? null) : '')], `${route.name.replace(/[^\w-]+/g, '_')}.gpx`, { type: 'application/gpx+xml' }))}><Download size={15} /> GPX</button>
             <button className="danger" onClick={async () => {
               if (!confirm(`Delete "${route.name}"?`)) return
               await dbDelete('routes', route.id)

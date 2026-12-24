@@ -139,7 +139,7 @@ export function slopeColorCss(slope: number | null): string {
 const esc = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** GPX 1.1 with the route as a track (most apps and watches import tracks). */
-export function routeGPX(r: PlannedRoute, a?: RouteAnalysis | null): string {
+export function routeGPX(r: PlannedRoute, a?: RouteAnalysis | null, waypoints = ''): string {
   const pts = a?.samples ?? densify(r.waypoints)
   const trkpts = pts.map((p) => {
     const ele = 'ele' in p && p.ele != null ? `<ele>${(p.ele as number).toFixed(1)}</ele>` : ''
@@ -148,6 +148,7 @@ export function routeGPX(r: PlannedRoute, a?: RouteAnalysis | null): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Backcountry (liam-mcgrady.github.io/Backcountry)" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>${esc(r.name)}</name><time>${new Date(r.updatedAt).toISOString()}</time></metadata>
+${waypoints}
   <trk>
     <name>${esc(r.name)}</name>
     <trkseg>

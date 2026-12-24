@@ -207,3 +207,4 @@ html, body { overscroll-behavior-x: none; }
 /* Delete in the route actions row: white text on red. */
 .stack .row button.danger { color: #fff; }
 .turn-dir { display: flex; gap: 6px; align-items: center; margin-top: 6px; color: var(--ink); }
+.garmin-btn { display: flex; gap: 8px; align-items: center; justify-content: center; font-weight: 700; }
