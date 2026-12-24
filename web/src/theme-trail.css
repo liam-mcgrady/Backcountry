@@ -206,3 +206,4 @@ html, body { overscroll-behavior-x: none; }
 .fc-check { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 /* Delete in the route actions row: white text on red. */
 .stack .row button.danger { color: #fff; }
+.turn-dir { display: flex; gap: 6px; align-items: center; margin-top: 6px; color: var(--ink); }

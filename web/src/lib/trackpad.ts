@@ -17,6 +17,11 @@ import type { Map as MlMap } from 'maplibre-gl'
 
 type GestureEvent = UIEvent & { rotation: number; scale: number }
 
+/** Which way a sideways swipe turns the view: 1 = like grabbing a globe (default), -1 = reversed. */
+const TURN_KEY = 'backcountry.turnDir'
+export const turnDir = () => (localStorage.getItem(TURN_KEY) === '-1' ? -1 : 1)
+export const setTurnDir = (d: 1 | -1) => localStorage.setItem(TURN_KEY, String(d))
+
 export function installTrackpadGestures(map: MlMap) {
   const el = map.getCanvasContainer()
 
@@ -28,7 +33,7 @@ export function installTrackpadGestures(map: MlMap) {
       // 3D, trackpad: free look around the centre of the screen.
       e.preventDefault()
       e.stopImmediatePropagation()
-      map.setBearing(map.getBearing() - e.deltaX * 0.3)
+      map.setBearing(map.getBearing() + turnDir() * e.deltaX * 0.3)
       map.setPitch(Math.max(0, Math.min(map.getMaxPitch(), map.getPitch() + e.deltaY * 0.15)))
       return
     }
@@ -41,7 +46,7 @@ export function installTrackpadGestures(map: MlMap) {
       e.preventDefault()
       e.stopImmediatePropagation()
       const scale = e.deltaMode === 1 ? 8 : 0.3 // lines (mouse wheel) vs pixels (trackpad)
-      map.setBearing(map.getBearing() - e.deltaX * scale) // orbits around the map centre
+      map.setBearing(map.getBearing() + turnDir() * e.deltaX * scale) // orbits around the map centre
       return
     }
     e.preventDefault()

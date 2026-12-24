@@ -33,7 +33,7 @@ import { linkedTour } from './lib/share'
 import { syncStrava, takeCallback } from './lib/strava'
 import { analyseTour, type Tour } from './lib/tour'
 import { dbGet, dbPut } from './lib/db'
-import { finePointer, installTrackpadGestures } from './lib/trackpad'
+import { finePointer, installTrackpadGestures, setTurnDir, turnDir } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
 import { SosSheet } from './components/SosSheet'
 import { SkiFrom } from './components/SkiFrom'
@@ -455,6 +455,7 @@ export default function App() {
           {finePointer() && (
             <p className="muted">
               <b>Laptop:</b> in 3D, move two fingers to look around (sideways orbits, up/down tilts) and pinch to zoom. In 2D, swipe sideways to turn the map.
+              <label className="turn-dir"><input type="checkbox" defaultChecked={turnDir() === -1} onChange={(e) => setTurnDir(e.target.checked ? -1 : 1)} /> Reverse the sideways turn</label>
               Tap the compass (top right) to face north again. ◎ centres the map on you.
             </p>
           )}
