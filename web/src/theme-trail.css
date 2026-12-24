@@ -195,3 +195,5 @@ table.pitches tr.x2 td { background: #fdecec; color: var(--bad); font-weight: 60
 
 /* Sideways trackpad swipes orbit the map: never turn them into browser Back/Forward. */
 html, body { overscroll-behavior-x: none; }
+.view3d .face4 { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.view3d .face4 button { min-width: 0; padding: 6px 0; font-weight: 700; }

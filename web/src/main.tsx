@@ -8,3 +8,10 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+// A new version that installs right after opening takes over at once, instead of on the
+// next visit. Only in the first seconds, so a recording in progress is never reloaded.
+const openedAt = Date.now()
+navigator.serviceWorker?.addEventListener('controllerchange', () => {
+  if (Date.now() - openedAt < 10_000 && !sessionStorage.getItem('sw-reloaded')) { sessionStorage.setItem('sw-reloaded', '1'); location.reload() }
+})

@@ -373,6 +373,14 @@ export default function App() {
             <button key={x} className={exaggeration === x ? 'on' : ''} onClick={() => setExaggeration(x)}>{x}×</button>
           ))}
           <span className="sep" />
+          <span>Look</span>
+          <div className="face4">
+            {([['N', 0], ['E', 90], ['S', 180], ['W', 270]] as const).map(([l, b]) => (
+              <button key={l} title={`Look ${({ N: 'north', E: 'east', S: 'south', W: 'west' })[l]}`}
+                onClick={() => mapRef.current?.easeTo({ bearing: b, pitch: Math.max(mapRef.current.getPitch(), 60), duration: 900 })}>{l}</button>
+            ))}
+          </div>
+          <span className="sep" />
           <button className={basemap === 'usgs-imagery' ? 'on' : ''} onClick={() => setBasemap(basemap === 'usgs-imagery' ? 'usgs-topo' : 'usgs-imagery')}>Satellite</button>
         </div>
       )}
@@ -442,7 +450,7 @@ export default function App() {
           <p className="muted">Tap anywhere on the map for elevation, slope and aspect.</p>
           {finePointer() && (
             <p className="muted">
-              <b>Laptop:</b> swipe two fingers sideways to orbit the view, up and down to zoom. Option + scroll tilts; or click and drag with two fingers.
+              <b>Laptop:</b> in 3D, move two fingers to look around (sideways orbits, up/down tilts) and pinch to zoom. In 2D, swipe sideways to turn the map.
               Tap the compass (top right) to face north again. ◎ centres the map on you.
             </p>
           )}

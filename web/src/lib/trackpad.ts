@@ -6,7 +6,9 @@ import type { Map as MlMap } from 'maplibre-gl'
 // (two-finger click and drag on a Mac trackpad) or Ctrl + drag = rotate and tilt.
 //
 // Added here:
-//  - Two-finger swipe sideways orbits the view around the centre of the map (like Google
+//  - In 3D (terrain on): two fingers move the camera like Google Earth: sideways orbits
+//    around the centre of the screen, up/down tilts, both at once for a free look. Pinch zooms.
+//  - In 2D: two-finger swipe sideways orbits the view around the centre of the map (like Google
 //    Maps / Earth); up and down still zooms. Each swipe locks to whichever direction it
 //    starts in, so orbiting doesn't zoom and zooming doesn't spin the map.
 //  - Safari: the trackpad's two-finger rotate gesture rotates the map.
@@ -22,6 +24,14 @@ export function installTrackpadGestures(map: MlMap) {
   let axis: 'x' | 'y' | null = null, lastWheel = 0
   el.addEventListener('wheel', (e: WheelEvent) => {
     if (e.ctrlKey) return // pinch: MapLibre zooms
+    if (!(e.shiftKey || e.altKey) && map.getTerrain() && e.deltaMode === 0) {
+      // 3D, trackpad: free look around the centre of the screen.
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      map.setBearing(map.getBearing() + e.deltaX * 0.3)
+      map.setPitch(Math.max(0, Math.min(map.getMaxPitch(), map.getPitch() + e.deltaY * 0.15)))
+      return
+    }
     if (!(e.shiftKey || e.altKey)) {
       const now = performance.now()
       if (now - lastWheel > 250) axis = null
