@@ -45,7 +45,7 @@ jobs:
         run: |
           copilot --prompt "$(cat .github/nightly-review/prompt.md)" \
             --model auto \
-            --max-ai-credits 25 \
+            --max-ai-credits 30 \
             --available-tools view,grep,glob \
             --disable-builtin-mcps \
             --no-ask-user > answer.md
