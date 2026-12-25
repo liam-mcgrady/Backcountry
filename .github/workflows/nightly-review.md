@@ -10,8 +10,11 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-engine: copilot
-model: router/economy
+engine:
+  id: copilot
+  # This Copilot plan only offers automatic model selection, so let Copilot choose the model.
+  model: auto
+  model-catalog: false
 timeout-minutes: 20
 max-ai-credits: 25
 network:
