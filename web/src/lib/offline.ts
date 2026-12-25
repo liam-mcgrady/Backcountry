@@ -54,12 +54,42 @@ export function planDownload(bbox: BBox, basemapId: string): DownloadPlan {
   return { urls }
 }
 
+// Downloads that may still write tiles, so clearOffline() can stop them first. A download keeps
+// writing to a cache that was deleted under it, and those tiles can never be read back.
+type ActiveDownload = { stop: AbortController; finished: Promise<unknown> }
+const active = new Set<ActiveDownload>()
+let clearing: Promise<void> | null = null
+
+/** Rejects with an AbortError if clearOffline() removes the tiles before the download finishes. */
 export async function runDownload(
   plan: DownloadPlan,
   onProgress: (done: number, total: number, failed: number) => void,
   signal: AbortSignal,
 ) {
   if (navigator.storage?.persist) await navigator.storage.persist().catch(() => false)
+  while (clearing) await clearing.catch(() => {})
+  const stop = new AbortController()
+  const cancel = () => stop.abort()
+  if (signal.aborted) cancel()
+  else signal.addEventListener('abort', cancel)
+  const work = downloadTiles(plan, onProgress, stop.signal)
+  const entry: ActiveDownload = { stop, finished: work.catch(() => {}) }
+  active.add(entry)
+  try {
+    const result = await work
+    if (stop.signal.aborted && !signal.aborted) throw new DOMException('Offline data was cleared during the download', 'AbortError')
+    return result
+  } finally {
+    active.delete(entry)
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
+async function downloadTiles(
+  plan: DownloadPlan,
+  onProgress: (done: number, total: number, failed: number) => void,
+  signal: AbortSignal,
+) {
   const caches_ = new Map<string, Cache>()
   for (const name of new Set(plan.urls.map((u) => u.cache))) caches_.set(name, await caches.open(name))
   let next = 0, done = 0, failed = 0
@@ -90,7 +120,14 @@ export async function storageEstimate() {
   return est ? { usedMB: (est.usage ?? 0) / 1e6, quotaMB: (est.quota ?? 0) / 1e6 } : null
 }
 
-export async function clearOffline() {
-  await caches.delete(CACHE_BASEMAP)
-  await caches.delete(CACHE_DEM)
+/** Stops any active download, then deletes every downloaded tile. */
+export function clearOffline(): Promise<void> {
+  clearing ??= (async () => {
+    const downloads = [...active]
+    for (const d of downloads) d.stop.abort()
+    await Promise.all(downloads.map((d) => d.finished))
+    await caches.delete(CACHE_BASEMAP)
+    await caches.delete(CACHE_DEM)
+  })().finally(() => { clearing = null })
+  return clearing
 }
