@@ -87,6 +87,8 @@ export function buildStyle(): StyleSpecification {
     version: 8,
     glyphs: GLYPHS,
     sources,
+    // Zoomed out, the map becomes a globe; zoomed in it flattens to the normal map.
+    projection: { type: 'globe' },
     // Sky and atmospheric haze, visible when the map is tilted in 3D.
     sky: {
       'sky-color': '#7fb3e6',

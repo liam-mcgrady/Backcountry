@@ -438,7 +438,7 @@ export default function App() {
           <h3>Overlays</h3>
           <label>
             <input type="checkbox" checked={tracksOn} onChange={(e) => { setTracksOn(e.target.checked); if (mapRef.current) setMyTracksVisible(mapRef.current, e.target.checked) }} />
-            My tracks (every tour you've saved; dashed = skinning up, solid = skiing down)
+            My tours &amp; plans (pink: tours you've done, dashed = skinning up, solid = skiing down; violet: planned routes)
           </label>
           <label>
             <input type="checkbox" checked={exposureOn} onChange={(e) => {
@@ -525,7 +525,7 @@ export default function App() {
           onRecordStart={() => { setPanel('none'); void coneRef.current?.enable(); geoRef.current?.trigger() }}
           onClose={() => { setPanel('none'); setTourOpenId(null) }}
           onShow={(t) => mapRef.current && showTour(mapRef.current, t)}
-          onShowAll={() => { const m = mapRef.current; if (!m) return; setPanel('none'); setTracksOn(true); const n = fitAllTracks(m); if (!n) setToast('No saved tours yet.') }} />
+          onShowAll={() => { const m = mapRef.current; if (!m) return; setPanel('none'); setTracksOn(true); const n = fitAllTracks(m); if (!n) setToast('No saved tours or planned routes yet.') }} />
         </Suspense>
       )}
 

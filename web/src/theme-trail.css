@@ -220,3 +220,4 @@ html, body { overscroll-behavior-x: none; }
 .you-marker { display: flex; flex-direction: column; align-items: center; pointer-events: none; }
 .you-marker span { background: #2563eb; color: #fff; font: 700 12px/1 system-ui, sans-serif; padding: 5px 8px; border-radius: 10px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
 .you-marker::after { content: ''; width: 2px; height: 18px; background: #2563eb; }
+.maplibregl-map { background: radial-gradient(ellipse at center, #1b2a44 0%, #0b1220 70%); }

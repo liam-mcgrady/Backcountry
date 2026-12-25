@@ -181,8 +181,8 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
 
   return (
     <Sheet title="Tours" onClose={onClose}>
-      {tours.length > 0 && (
-        <div className="stack"><button className="primary" onClick={onShowAll}>See all {tours.length} tour{tours.length === 1 ? '' : 's'} on the map</button></div>
+      {(
+        <div className="stack"><button className="primary" onClick={onShowAll}>See all tours &amp; planned routes on the map</button></div>
       )}
       <input ref={fileRef} type="file" accept=".fit,.gpx,.zip,application/octet-stream,application/gpx+xml,application/zip" multiple hidden
         onChange={(e) => { if (e.target.files?.length) importFiles(e.target.files); e.target.value = '' }} />
