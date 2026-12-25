@@ -84,6 +84,7 @@ cd web
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # production build in web/dist
+npm test           # unit tests (Vitest)
 ```
 
 Pushes to `main` deploy to GitHub Pages via `.github/workflows/deploy.yml`.
