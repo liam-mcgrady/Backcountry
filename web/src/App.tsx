@@ -9,7 +9,8 @@ import './theme-trail.css'
 import {
   CloudSnow, Compass, Download, Navigation, Route as RouteIcon, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
 } from 'lucide-react'
-import { BASEMAPS, DEFAULT_FILTER, NATURAL, NATURAL_LAYERS, buildStyle } from './lib/layers'
+import { BASEMAPS, DEFAULT_FILTER, NATURAL, NATURAL_LAYERS, WINTER_LAYERS, buildStyle } from './lib/layers'
+import { cachedSnowRunout, loadSnowRunout, type SnowRunout } from './lib/snowRunout'
 import { TerrainFilterControls } from './components/TerrainFilter'
 import { Sheet } from './components/Sheet'
 import { SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel'
@@ -80,12 +81,19 @@ export default function App() {
   }, [])
   const [panel, setPanel] = useState<Panel>(askParam != null || forecastIn || new URLSearchParams(location.search).has('route') ? 'plan' : 'none')
   const [basemap, setBasemap] = useState(BASEMAPS[0].id)
-  const [slopeOn, setSlopeOn] = useState(true)
+  const [slopeOn, setSlopeOn] = useState(false)
   const [slopeOpacity, setSlopeOpacity] = useState(0.55)
   const [aspectOn, setAspectOn] = useState(false)
-  const [exposureOn, setExposureOn] = useState(false)
+  const [exposureOn, setExposureOn] = useState(true)
   const [fieldOn, setFieldOn] = useState(false)
-  const [runout, setRunout] = useState<number>(DEFAULT_RUNOUT.alpha)
+  const [runoutAuto, setRunoutAuto] = useState(() => localStorage.getItem('backcountry.runoutAuto') !== '0')
+  const [snowRun, setSnowRun] = useState<SnowRunout | null>(cachedSnowRunout)
+  const [runout, setRunout] = useState<number>(() => (runoutAuto && cachedSnowRunout()?.alpha) || DEFAULT_RUNOUT.alpha)
+  useEffect(() => {
+    localStorage.setItem('backcountry.runoutAuto', runoutAuto ? '1' : '0')
+    if (!runoutAuto) return
+    loadSnowRunout().then((v) => { if (v) { setSnowRun(v); setRunout(v.alpha) } }).catch(() => {})
+  }, [runoutAuto])
   const runoutRef = useRef(runout)
   runoutRef.current = runout
   const [hillshadeOn, setHillshadeOn] = useState(false)
@@ -316,6 +324,7 @@ export default function App() {
     {
       for (const b of BASEMAPS) map.setLayoutProperty(b.id, 'visibility', b.id === basemap ? 'visible' : 'none')
       for (const id of NATURAL_LAYERS) map.setLayoutProperty(id, 'visibility', basemap === NATURAL.id || (id === 'peaks' && basemap === 'usgs-imagery') ? 'visible' : 'none')
+      for (const id of WINTER_LAYERS) map.setLayoutProperty(id, 'visibility', basemap === 'usgs-imagery' ? 'visible' : 'none')
       map.setLayoutProperty('slope', 'visibility', slopeOn ? 'visible' : 'none')
       map.setPaintProperty('slope', 'raster-opacity', slopeOpacity)
       map.setLayoutProperty('aspect', 'visibility', aspectOn ? 'visible' : 'none')
@@ -452,13 +461,18 @@ export default function App() {
           {exposureOn && (
             <>
               <div className="seg">
+                <button className={runoutAuto ? 'on' : ''} onClick={() => setRunoutAuto(true)}>Auto (from snowfall)</button>
                 {RUNOUT_PRESETS.map((r) => (
-                  <button key={r.id} className={r.alpha === runout ? 'on' : ''} onClick={() => setRunout(r.alpha)}>
+                  <button key={r.id} className={!runoutAuto && r.alpha === runout ? 'on' : ''} onClick={() => { setRunoutAuto(false); setRunout(r.alpha) }}>
                     {r.label} runout
                   </button>
                 ))}
               </div>
-              <p className="muted">{RUNOUT_PRESETS.find((r) => r.alpha === runout)?.help}</p>
+              {runoutAuto ? (
+                <p className="muted">
+                  {snowRun ? <>{snowRun.reason}. From {snowRun.stations.map((x) => `${x.name} (${x.date.slice(5)})`).join(', ')} snow reports and the NWS forecast. A rule of thumb (about 1° longer per 5″ of new snow), not a forecast: check the UAC.</> : 'Reading recent snowfall…'}
+                </p>
+              ) : <p className="muted">{RUNOUT_PRESETS.find((r) => r.alpha === runout)?.help}</p>}
             </>
           )}
           <label><input type="checkbox" checked={precipOn} onChange={(e) => setPrecipOn(e.target.checked)} /> Radar &amp; forecast precipitation</label>

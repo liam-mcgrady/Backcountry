@@ -19,14 +19,14 @@ export function addMyTracksLayer(map: MlMap) {
   // Planned routes: violet, under the tours you've done.
   map.addSource('my-plans', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
   map.addLayer({ id: 'my-plans-casing', type: 'line', source: 'my-plans', layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#ffffff', 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 6, 17, 8] } }, before)
+    paint: { 'line-color': '#0b1220', 'line-opacity': 0.55, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 6, 17, 8] } }, before)
   map.addLayer({ id: 'my-plans-line', type: 'line', source: 'my-plans', layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': '#6d28d9', 'line-width': width } }, before)
   map.addLayer({ id: 'my-plans-label', type: 'symbol', source: 'my-plans', minzoom: 12,
     layout: { 'symbol-placement': 'line', 'text-field': ['concat', 'Plan: ', ['get', 'name']], 'text-font': FONT_B, 'text-size': 11.5, 'text-offset': [0, -1.1], 'symbol-spacing': 400 },
     paint: { 'text-color': '#4c1d95', 'text-halo-color': '#fff', 'text-halo-width': 2 } }, before)
   map.addLayer({ id: 'my-tracks-casing', type: 'line', source: 'my-tracks', layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#ffffff', 'line-opacity': 0.9, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 6, 17, 8] } }, before)
+    paint: { 'line-color': '#0b1220', 'line-opacity': 0.55, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 6, 17, 8] } }, before)
   map.addLayer({ id: 'my-tracks-ski', type: 'line', source: 'my-tracks', filter: ['==', ['get', 'kind'], 'down'],
     layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c2185b', 'line-width': width } }, before)
   map.addLayer({ id: 'my-tracks-skin', type: 'line', source: 'my-tracks', filter: ['!=', ['get', 'kind'], 'down'],

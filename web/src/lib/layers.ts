@@ -18,19 +18,19 @@ export type Basemap = {
 
 export const BASEMAPS: Basemap[] = [
   {
-    id: 'usgs-topo',
-    name: 'USGS Topo',
-    tiles: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',
-    maxzoom: 16,
-    attribution: 'USGS The National Map',
-    offline: true,
-  },
-  {
     id: 'usgs-imagery',
     name: 'Satellite',
     tiles: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}',
     maxzoom: 16,
     attribution: 'USGS The National Map: Orthoimagery',
+    offline: true,
+  },
+  {
+    id: 'usgs-topo',
+    name: 'USGS Topo',
+    tiles: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',
+    maxzoom: 16,
+    attribution: 'USGS The National Map',
     offline: true,
   },
   {
@@ -51,6 +51,8 @@ export const BASEMAPS: Basemap[] = [
  */
 export const NATURAL = { id: 'natural', name: 'Natural' }
 export const NATURAL_LAYERS = ['natural-imagery', 'natural-relief', 'natural-topo', 'peaks'] as const
+/** Drawn over the Satellite map for a winter look: snow cover by elevation plus soft relief. */
+export const WINTER_LAYERS = ['winter-snow', 'winter-relief'] as const
 
 /** Shading layers are drawn smoothly (interpolated) up to this zoom, past the DEM's own max. */
 const SHADE_MAX_ZOOM = 17
@@ -105,7 +107,27 @@ export function buildStyle(): StyleSpecification {
         type: 'raster' as const,
         source: b.id,
         layout: { visibility: (i === 0 ? 'visible' : 'none') as 'visible' | 'none' },
+        // Satellite: cooler and a little washed out, like a winter day.
+        ...(b.id === 'usgs-imagery' ? { paint: { 'raster-saturation': -0.45, 'raster-contrast': 0.08, 'raster-brightness-min': 0.06, 'raster-hue-rotate': 8 } } : {}),
       })),
+      {
+        // Winter: the USGS imagery is summer photography, so lay snow over the high ground.
+        // Fades in from about 6,000 ft and is thickest above about 8,500 ft (typical late-December
+        // cover in the Wasatch). An impression only, not observed snow.
+        id: 'winter-snow', type: 'color-relief', source: 'dem', layout: { visibility: 'none' },
+        paint: {
+          'color-relief-opacity': 1,
+          'color-relief-color': ['interpolate', ['linear'], ['elevation'],
+            1750, 'rgba(245,249,255,0)', 2000, 'rgba(240,246,255,0.32)', 2350, 'rgba(244,248,255,0.5)', 2700, 'rgba(250,252,255,0.62)', 3300, 'rgba(255,255,255,0.7)'],
+        },
+      },
+      {
+        id: 'winter-relief', type: 'hillshade', source: 'dem', layout: { visibility: 'none' },
+        paint: {
+          'hillshade-method': 'multidirectional', 'hillshade-exaggeration': 0.35,
+          'hillshade-highlight-color': 'rgba(255,255,255,0.35)', 'hillshade-shadow-color': 'rgba(30,45,70,0.45)', 'hillshade-accent-color': 'rgba(30,45,70,0.2)',
+        },
+      },
       {
         id: 'natural-imagery', type: 'raster', source: 'usgs-imagery', layout: { visibility: 'none' },
         paint: { 'raster-saturation': -0.15, 'raster-contrast': -0.08, 'raster-brightness-min': 0.06 },
@@ -129,8 +151,8 @@ export function buildStyle(): StyleSpecification {
         paint: { 'hillshade-exaggeration': 0.5, 'hillshade-shadow-color': '#2b2b2b' },
       },
       { id: 'aspect', type: 'raster', source: 'aspect', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.5 } },
-      { id: 'exposure', type: 'raster', source: 'exposure', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.6, 'raster-resampling': 'nearest' } },
-      { id: 'slope', type: 'raster', source: 'slope', layout: { visibility: 'visible' }, paint: { 'raster-opacity': 0.55, 'raster-resampling': 'nearest' } },
+      { id: 'exposure', type: 'raster', source: 'exposure', layout: { visibility: 'visible' }, paint: { 'raster-opacity': 0.6, 'raster-resampling': 'nearest' } },
+      { id: 'slope', type: 'raster', source: 'slope', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.55, 'raster-resampling': 'nearest' } },
       { id: 'match', type: 'raster', source: 'match', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.8, 'raster-resampling': 'nearest' } },
       ...resortLayers(true),
       {
