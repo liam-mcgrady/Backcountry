@@ -10,11 +10,8 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-engine:
-  id: copilot
-  # This Copilot plan only offers automatic model selection, so let Copilot choose the model.
-  model: auto
-  model-catalog: false
+engine: copilot
+model: claude-haiku-5.5
 timeout-minutes: 20
 max-ai-credits: 25
 network:
@@ -33,6 +30,7 @@ safe-outputs:
   noop:
     report-as-issue: false
   threat-detection:
+    model: claude-haiku-5.5
     max-ai-credits: 10
     report-as-issue: false
 ---
