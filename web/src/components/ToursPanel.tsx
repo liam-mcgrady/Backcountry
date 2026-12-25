@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Sheet } from './Sheet'
 import { Profile } from './Profile'
-import { parseTrackFile } from '../lib/activity'
+import { importTrackFile } from '../lib/importTrack'
 import { dbAll, dbDelete, dbPut } from '../lib/db'
-import { analyseTour, dur, ft, mi, thin, type Tour } from '../lib/tour'
+import { analyseTour, dur, ft, mi, type Tour } from '../lib/tour'
 import { ASPECTS } from '../lib/terrain'
 import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import type { FieldNote } from '../lib/notes'
@@ -57,16 +57,7 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
   const importFiles = async (files: FileList) => {
     for (const f of Array.from(files)) {
       try {
-        setBusy(`Reading ${f.name}…`)
-        const track = await parseTrackFile(f)
-        if (track.points.length < 10) throw new Error('no GPS points in this file')
-        const points = thin(track.points, 5)
-        setBusy(`Analysing ${f.name} (${points.length.toLocaleString()} points)…`)
-        const tour: Tour = {
-          id: crypto.randomUUID(), name: track.name, source: track.source, sport: track.sport,
-          importedAt: new Date().toISOString(), points, analysis: await analyseTour(points, alpha),
-        }
-        await dbPut('tours', tour)
+        const tour = await importTrackFile(f, alpha, setBusy)
         setTours((all) => [tour, ...all].sort((a, b) => b.points[0].t - a.points[0].t))
         setSel(tour)
         onShow(tour)

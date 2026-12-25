@@ -31,6 +31,8 @@ import { getRecording, subscribe as subscribeRecorder, start as startRecording }
 import { setAlertAlpha, unlockAudio } from './lib/alerts'
 import { savePasted } from './lib/avyforecast'
 import { linkedTours } from './lib/share'
+import { listenForOpenedFiles } from './lib/openWith'
+import { importTrackFile } from './lib/importTrack'
 import { syncStrava, takeCallback } from './lib/strava'
 import { analyseTour, type Tour } from './lib/tour'
 import { dbGet, dbPut } from './lib/db'
@@ -138,6 +140,20 @@ export default function App() {
       }
     })().catch(() => {})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // "Open in Backcountry" (iOS Share sheet / Files app, or the installed PWA's file and share
+  // handlers): save each track file as a tour on this device and open it.
+  const [toursKey, setToursKey] = useState(0)
+  useEffect(() => listenForOpenedFiles(async (files) => {
+    let last: Tour | null = null
+    const failed: string[] = []
+    for (const f of files) {
+      setToast(`Importing ${f.name}…`)
+      try { last = await importTrackFile(f, runoutRef.current) } catch (e) { failed.push(`${f.name} (${(e as Error).message})`) }
+    }
+    if (last) { setTourOpenId(last.id); setToursKey((k) => k + 1); setPanel('tours') }
+    if (failed.length) setToast(`Couldn't import ${failed.join(', ')}`)
+    else if (last) setToast(files.length > 1 ? `${files.length} tours saved on this device.` : `Saved “${last.name}” to your tours on this device.`)
+  }), []) // eslint-disable-line react-hooks/exhaustive-deps
   const recording = useSyncExternalStore(subscribeRecorder, getRecording)
   useEffect(() => { setAlertAlpha(runout) }, [runout])
   // Keep the screen on in field mode: a locked iPhone stops GPS and sound for web pages.
@@ -534,7 +550,7 @@ export default function App() {
 
       {panel === 'tours' && (
         <Suspense fallback={<LoadingSheet />}>
-        <ToursPanel alpha={runout} notes={notes} openId={tourOpenId}
+        <ToursPanel key={toursKey} alpha={runout} notes={notes} openId={tourOpenId}
           onFly={(samples, name, opts) => { setPanel('none'); setFly({ samples, name, ...opts }) }}
           onRecordStart={() => { setPanel('none'); void coneRef.current?.enable(); geoRef.current?.trigger() }}
           onClose={() => { setPanel('none'); setTourOpenId(null) }}
