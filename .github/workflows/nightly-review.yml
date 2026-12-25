@@ -6,8 +6,6 @@ on:
   schedule:
     - cron: "23 9 * * 1-5"
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-s5yp30] # TRIAL ONLY
 concurrency:
   group: nightly-review
 permissions: {}
