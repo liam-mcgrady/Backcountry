@@ -158,6 +158,24 @@ export function areaAround(p: { lng: number; lat: number }, miles: number): BBox
   return [p.lng - dLng, p.lat - dLat, p.lng + dLng, p.lat + dLat]
 }
 
+/** The spot and two rings around it (330 and 650 ft), so a small clear patch or a pin that is slightly off isn't read as safe ground. */
+export function pointsAround(p: { lng: number; lat: number }): [number, number][] {
+  const out: [number, number][] = [[p.lng, p.lat]]
+  for (const m of [100, 200]) for (let k = 0; k < 16; k++) {
+    const t = (k * Math.PI) / 8
+    out.push([p.lng + (m * Math.sin(t)) / (111_320 * Math.cos((p.lat * Math.PI) / 180)), p.lat + (m * Math.cos(t)) / 111_320])
+  }
+  return out
+}
+
+/** What the terrain model says about a pin and its surroundings; 0 clear, 1 runout, 2 avalanche terrain. */
+export function exposureSummary(classes: number[]): string {
+  const [pin, ...near] = classes, worst = Math.max(0, ...near)
+  const at = ['the pin itself is clear', 'the pin is in a runout, below avalanche terrain', 'the pin is in avalanche terrain'][pin]
+  if (pin >= worst) return pin ? at : 'no avalanche terrain or runouts within 650 ft'
+  return `${at}, but there is ${worst === 2 ? 'avalanche terrain' : 'a runout'} within 650 ft`
+}
+
 /** Everything for an area: satellite, topo (contours and names) and elevation, each tile once. */
 export function planArea(bbox: BBox): DownloadPlan {
   const urls = new Map<string, DownloadPlan['urls'][number]>()

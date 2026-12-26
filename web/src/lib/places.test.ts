@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 // layers.ts reads the page address as it loads.
 vi.hoisted(() => vi.stubGlobal('location', { origin: 'https://example.test' }))
-import { areaAround, fromNominatim, inWasatch, parseCoords, planArea, searchLocal } from './places'
+import { areaAround, exposureSummary, pointsAround, fromNominatim, inWasatch, parseCoords, planArea, searchLocal } from './places'
 
 const at = (s: string) => { const p = parseCoords(s); return p && [+p.lat.toFixed(4), +p.lng.toFixed(4)] }
 
@@ -53,6 +53,21 @@ describe('a house number on the wrong road', () => {
   const row = { display_name: '2634, County Road 24, Ouray County, Colorado, 81432, United States', name: '', lat: '38.17', lon: '-107.78', boundingbox: ['38.17', '38.17', '-107.78', '-107.78'] as [string, string, string, string], type: 'house', address: { house_number: '2634' } }
   it('warns', () => { expect(fromNominatim(row, '2634 County Road 361, Ouray, CO').warn).toMatch(/not the exact address/) })
   it('accepts the right road, whatever the ZIP', () => { expect(fromNominatim(row, '2634 County Road 24, Ouray, CO 81427').warn).toBeUndefined() })
+})
+
+describe('exposure around a pin', () => {
+  it('never calls a small clear patch clear', () => {
+    expect(exposureSummary([0, 0, 1])).toMatch(/but there is a runout within/)
+    expect(exposureSummary([0, 1, 2])).toMatch(/but there is avalanche terrain within/)
+    expect(exposureSummary([1, 2])).toMatch(/in a runout.*but there is avalanche terrain/)
+    expect(exposureSummary([2, 0])).toBe('the pin is in avalanche terrain')
+    expect(exposureSummary([0, 0])).toBe('no avalanche terrain or runouts within 650 ft')
+  })
+  it('looks up to 200 m away', () => {
+    const p = { lng: -107.7, lat: 37.9 }, far = pointsAround(p).map(([x, y]) => Math.hypot((x - p.lng) * 111_320 * Math.cos((p.lat * Math.PI) / 180), (y - p.lat) * 111_320))
+    expect(far[0]).toBe(0)
+    expect(Math.max(...far)).toBeCloseTo(200, 0)
+  })
 })
 
 describe('offline area', () => {

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Marker, type Map as MlMap } from 'maplibre-gl'
 import { Download, X } from 'lucide-react'
-import { DEFAULT_RUNOUT, exposureAt, exposureText } from '../lib/exposure'
+import { DEFAULT_RUNOUT, exposureAt } from '../lib/exposure'
 import { aspectName, queryPoint } from '../lib/terrain'
 import { runDownload } from '../lib/offline'
-import { areaAround, inWasatch, planArea, type Place } from '../lib/places'
+import { areaAround, exposureSummary, inWasatch, planArea, pointsAround, type Place } from '../lib/places'
 
 const MILES = 5
 /** Measured average for San Juan satellite, topo and elevation tiles together. */
@@ -30,8 +30,8 @@ export function PlaceCard({ map, place, alpha, hidden, longRunout, onLongRunout,
   useEffect(() => {
     let live = true
     setTerrain(null)
-    Promise.all([queryPoint(place.lng, place.lat), exposureAt(reach, place.lng, place.lat, true)])
-      .then(([p, cls]) => { if (live) setTerrain({ ft: Math.round(p.elevationM * 3.28084), slope: p.slope, aspect: aspectName(p.aspect), exposure: exposureText(cls).replace(/<[^>]+>/g, '') }) })
+    Promise.all([queryPoint(place.lng, place.lat), Promise.all(pointsAround(place).map(([x, y]) => exposureAt(reach, x, y, true)))])
+      .then(([p, classes]) => { if (live) setTerrain({ ft: Math.round(p.elevationM * 3.28084), slope: p.slope, aspect: aspectName(p.aspect), exposure: exposureSummary(classes) }) })
       .catch(() => { if (live) setTerrain('none') })
     return () => { live = false }
   }, [place, reach])
