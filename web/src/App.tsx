@@ -7,7 +7,7 @@ import './App.css'
 import './theme.css'
 import './theme-trail.css'
 import {
-  CloudSnow, Compass, Download, Navigation, Route as RouteIcon, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
+  CloudSnow, Compass, Download, Navigation, Search, Route as RouteIcon, Footprints, GraduationCap, Layers as LayersIcon, Mountain, NotebookPen, ShieldPlus, type LucideIcon,
 } from 'lucide-react'
 import { BASEMAPS, DEFAULT_FILTER, NATURAL, NATURAL_LAYERS, WINTER_LAYERS, buildStyle } from './lib/layers'
 import { cachedSnowRunout, loadSnowRunout, type SnowRunout } from './lib/snowRunout'
@@ -40,6 +40,9 @@ import { viewFromMe } from './lib/viewFromMe'
 import { addMyTracksLayer, fitAllTracks, myTracksOn, refreshMyTracks, setMyTracksVisible } from './lib/myTracks'
 import { SosSheet } from './components/SosSheet'
 import { SkiFrom } from './components/SkiFrom'
+import { PlaceSearch } from './components/PlaceSearch'
+import { PlaceCard } from './components/PlaceCard'
+import { rememberPlace, type Place } from './lib/places'
 import type { DescentTarget } from './lib/descent'
 import { HeadingCone, getCompassOffset, setCompassOffset } from './lib/heading'
 import { RESORT_LAYERS, resortFeatureHTML } from './lib/resorts'
@@ -52,7 +55,7 @@ import {
 } from './lib/avalanches'
 import { ZONES, clearOffline, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
-type Panel = 'none' | 'sos' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
+type Panel = 'none' | 'search' | 'sos' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
 const M_TO_FT = 3.28084
 const NEARBY_MI = 0.5
 
@@ -184,6 +187,7 @@ export default function App() {
   const [notes, setNotes] = useState<FieldNote[]>([])
   const [openNoteId, setOpenNoteId] = useState<string | null>(null)
   const [skiAt, setSkiAt] = useState<[number, number] | null>(null)
+  const [place, setPlace] = useState<Place | null>(null)
   const parking = useMemo<DescentTarget[]>(() => notes.filter((n) => n.kind === 'parking' && n.lat != null)
     .map((n) => ({ name: n.title || 'Parking', kind: 'parking', lng: n.lng!, lat: n.lat! })), [notes])
   const [noteAt, setNoteAt] = useState<{ lng: number; lat: number; n: number } | null>(null)
@@ -364,6 +368,19 @@ export default function App() {
     if (z) mapRef.current?.flyTo({ center: z.center, zoom: z.zoom })
   }
 
+  // Fly to a searched place, tilted so the mountains stand up.
+  const goTo = (p: Place) => {
+    rememberPlace(p)
+    setSkiAt(null)
+    setPlace(p)
+    setPanel('none')
+    const m = mapRef.current
+    if (!m) return
+    const fit = p.zoom == null && p.bbox ? m.cameraForBounds(p.bbox, { padding: 40, maxZoom: 14 }) : undefined
+    m.flyTo({ center: fit?.center ?? [p.lng, p.lat], zoom: p.zoom ?? fit?.zoom ?? 14, pitch: terrain3d ? 62 : 0, duration: 2500,
+      offset: [0, -m.getContainer().clientHeight * (window.innerWidth < 768 ? 0.2 : 0)] }) // clear of the card on a phone
+  }
+
   return (
     <div className="app">
       <div ref={mapEl} className="map" />
@@ -371,6 +388,7 @@ export default function App() {
 
       <div className="topbar">
         <div className="brand"><Mountain size={18} strokeWidth={2.4} /><span>Backcountry</span></div>
+        <button className="search-btn" onClick={() => toggle('search')} aria-label="Find a place" title="Find a place"><Search size={18} /></button>
         <button className="sos-btn" onClick={() => setPanel(panel === 'sos' ? 'none' : 'sos')} aria-label="Emergency SOS">SOS</button>
         <select defaultValue="" onChange={(e) => flyTo(e.target.value)} aria-label="Jump to zone">
           <option value="" disabled>Jump to…</option>
@@ -510,6 +528,13 @@ export default function App() {
         )}
       </div>
 
+      {panel === 'search' && <PlaceSearch onPick={goTo} onClose={() => setPanel('none')} />}
+      {place && mapRef.current && (
+        <PlaceCard key={`${place.lng},${place.lat}`} map={mapRef.current} place={place} alpha={runout} hidden={panel !== 'none' || !!skiAt || !!fly || !!recording}
+          longRunout={!runoutAuto && runout <= DEFAULT_RUNOUT.alpha} onLongRunout={() => { setRunoutAuto(false); setRunout(DEFAULT_RUNOUT.alpha) }}
+          onSave={() => { setOpenNoteId(null); setNoteAt({ lng: place.lng, lat: place.lat, n: Date.now() }); setPanel('notes') }}
+          onClose={() => setPlace(null)} />
+      )}
       {skiAt && !fly && mapRef.current && (
         <SkiFrom map={mapRef.current} at={skiAt} alpha={runout} parking={parking} onClose={() => setSkiAt(null)} />
       )}

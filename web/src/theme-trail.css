@@ -221,3 +221,22 @@ html, body { overscroll-behavior-x: none; }
 .you-marker span { background: #2563eb; color: #fff; font: 700 12px/1 system-ui, sans-serif; padding: 5px 8px; border-radius: 10px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
 .you-marker::after { content: ''; width: 2px; height: 18px; background: #2563eb; }
 .maplibregl-map { background: radial-gradient(ellipse at center, #1b2a44 0%, #0b1220 70%); }
+
+/* Find a place */
+.search-btn { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: none; border-radius: 999px; background: var(--chrome); color: var(--ink); box-shadow: var(--shadow); }
+.place-form { display: flex; gap: 8px; }
+.place-form input { flex: 1; min-width: 0; font-size: 16px; padding: 11px 14px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.place-form button { border: none; border-radius: 12px; padding: 0 16px; }
+.place-form button:disabled { opacity: .5; }
+.place-list { display: flex; flex-direction: column; }
+.place-list button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 11px 4px; border: none; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font-size: 15px; }
+.place-list svg { color: var(--accent); flex: none; }
+.place-list span { display: flex; flex-direction: column; min-width: 0; }
+.place-list small { color: var(--muted); font-size: 12.5px; }
+.placecard p { margin: 0; }
+.placecard .row { align-items: center; flex-wrap: wrap; }
+.placecard .row .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.placecard .row svg { vertical-align: -2px; }
+.place-note { border-left: 3px solid #f59e0b; padding-left: 10px; }
+.place-note .link { display: block; border: none; background: none; padding: 6px 0 0; font-size: inherit; }
+@media (max-width: 480px) { .topbar .brand span { display: none; } .topbar .brand { padding: 9px 11px; } }

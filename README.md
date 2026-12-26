@@ -30,6 +30,9 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
 - **Tap anywhere** for elevation, slope, aspect, exposure and nearby avalanches; start a route there.
 - **Radar & forecast precipitation**: the last hour of NEXRAD radar, then the HRRR model's
   forecast radar for the next ~16 hours, with play/scrub.
+- **Find a place**: search a name or address (OpenStreetMap), or paste coordinates or a map link. Flies there in 3D,
+  drops a pin, reads the terrain under it, and saves satellite, topo and elevation for 5 miles around. Wasatch and San Juan
+  peaks and passes, coordinates and recent places work offline. The danger rating, Auto runouts and avalanche history are Utah-only.
 - **Offline maps**: download a zone on Wi-Fi; slope, aspect, exposure, 3D and tap-to-inspect
   keep working with no signal.
 
