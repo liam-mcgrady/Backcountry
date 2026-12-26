@@ -8,7 +8,7 @@ import { areaAround, inWasatch, planArea, type Place } from '../lib/places'
 
 const MILES = 5
 /** Measured average for San Juan satellite, topo and elevation tiles together. */
-const MB_PER_TILE = 0.025
+const MB_PER_TILE = 0.035
 
 export function PlaceCard({ map, place, alpha, hidden, longRunout, onLongRunout, onSave, onClose }: {
   map: MlMap; place: Place; alpha: number; hidden: boolean
