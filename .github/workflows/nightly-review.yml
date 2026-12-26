@@ -1,0 +1,73 @@
+# Copilot reviews one area of the app on weeknights and files issues for Claude Code.
+# This runs Copilot CLI directly because GitHub Agentic Workflows doesn't support Copilot plans that
+# only offer automatic model selection: https://github.com/github/gh-aw/issues/87109
+name: Nightly review
+on:
+  schedule:
+    - cron: "23 9 * * 1-5"
+  workflow_dispatch:
+concurrency:
+  group: nightly-review
+permissions: {}
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      answer: ${{ steps.copilot.outputs.answer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+      - id: context
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: await require('./.github/nightly-review/context.cjs')({ github, context, core })
+      - if: steps.context.outputs.run == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - if: steps.context.outputs.run == 'true'
+        run: npm install --global --ignore-scripts @github/copilot@1.0.129
+      # Copilot can only read files: no shell, no edits, no web access and no GitHub tools.
+      - id: copilot
+        if: steps.context.outputs.run == 'true'
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        run: |
+          copilot --prompt "$(cat .github/nightly-review/prompt.md)" \
+            --model auto \
+            --max-ai-credits 30 \
+            --available-tools view,grep,glob \
+            --disable-builtin-mcps \
+            --no-ask-user > answer.md
+          cat answer.md >> "$GITHUB_STEP_SUMMARY"
+          marker="answer-$(openssl rand -hex 16)"
+          { echo "answer<<$marker"; cat answer.md; echo; echo "$marker"; } >> "$GITHUB_OUTPUT"
+
+  file-issues:
+    needs: review
+    if: needs.review.outputs.answer != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ANSWER: ${{ needs.review.outputs.answer }}
+        with:
+          script: |
+            await require('./.github/nightly-review/file-issues.cjs')({
+              github, context, core, answer: process.env.ANSWER,
+            })

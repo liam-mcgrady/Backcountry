@@ -91,4 +91,4 @@ The same approval is needed for `.github/`, `strava-worker/`, and adding or upgr
 - `strava-worker/`: a small server for the Strava connection.
 - `scripts/`: data-fetching scripts.
 - `PLAN.md`: roadmap and design notes. `README.md`: features.
-- `.github/workflows/*.lock.yml` is generated. Edit the matching `.md` and run `gh aw compile`.
+- `.github/nightly-review/`: the prompt and scripts for Copilot's review.
