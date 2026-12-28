@@ -9,6 +9,7 @@
 // Runs inside the exposure worker so it can reuse the cached exposure classes.
 
 import { TILE, loadDem, pixelSize } from './dem'
+import { EXPOSURE_UNKNOWN } from './exposureClass'
 
 export type AvoidLevel = 0 | 1 | 2 // 0 nothing (fastest), 1 avalanche terrain, 2 terrain + runouts
 
@@ -192,7 +193,8 @@ export async function autoRoute(
         if (grade > tan35) hours *= 4
       }
       const c = cls[nb]
-      if (c === 2) hours *= terrainMult
+      // Ground that couldn't be checked is avoided like avalanche terrain.
+      if (c === 2 || c === EXPOSURE_UNKNOWN) hours *= terrainMult
       else if (c === 1) hours *= exposedMult
       const ng = g[cur] + hours
       if (ng < g[nb]) {

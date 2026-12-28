@@ -140,6 +140,7 @@ table.pitches th { text-align: left; font-size: 11px; color: var(--ink-2); font-
 table.pitches td { padding: 4px; border-top: 1px solid var(--line); }
 table.pitches .sw { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: 0; }
 table.pitches tr.x1 td { background: #fff7e6; }
+table.pitches tr.x3 td { background: #e2e8f0; }
 table.pitches tr.x2 td { background: #fdecec; color: var(--bad); font-weight: 600; }
 .route-notes { white-space: pre-line; background: var(--surface-2); border-radius: 10px; padding: 8px 10px; margin: 6px 0; }
 .fly-clock { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 4px; }
@@ -150,6 +151,7 @@ table.pitches tr.x2 td { background: #fdecec; color: var(--bad); font-weight: 60
 .alertbar .link { display: inline-flex; align-items: center; color: inherit; font-weight: 600; }
 .alertbar.l1 { background: #fff4d6; color: #7a4b00; }
 .alertbar.l2 { background: #ffe6cc; color: #8a3b00; }
+.alertbar.nodata { background: #e2e8f0; color: #334155; }
 .alertbar.l3 { background: #d61928; color: #fff; animation: alertpulse 1s ease-in-out 3; }
 @keyframes alertpulse { 50% { transform: scale(1.03); } }
 .fab.field { background: var(--accent); color: #fff; }

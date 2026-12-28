@@ -12,18 +12,19 @@
 
 import { TILE, loadDem, pixelSize } from './dem'
 import { Heap, simplify, toGlobal, toLngLat } from './autoroute'
+import { EXPOSURE_UNKNOWN } from './exposureClass'
 
 export type DescentTarget = { name: string; kind: 'lift' | 'parking'; lng: number; lat: number; lng2?: number; lat2?: number }
 export type DescentRequest = { alpha: number; from: [number, number]; targets: DescentTarget[] }
 export type ReachResult = {
   name: string; kind: 'lift' | 'parking'; status: 'downhill' | 'short' | 'climb'
-  climbM: number; distM: number; dropM: number; avyM: number; via: string[]; path: [number, number][]
+  climbM: number; distM: number; dropM: number; avyM: number; unknownM: number; via: string[]; path: [number, number][]
   resort: string | null; leavesResort: boolean
 }
 export type DescentResult = {
   startElev: number
   startResort: string | null
-  fall: { path: [number, number][]; glideStop: [number, number] | null; endElev: number; distM: number; end: 'pit' | 'edge' | 'far'; via: string[]; avyM: number; leavesResort: boolean }
+  fall: { path: [number, number][]; glideStop: [number, number] | null; endElev: number; distM: number; end: 'pit' | 'edge' | 'far'; via: string[]; avyM: number; unknownM: number; leavesResort: boolean }
   reach: ReachResult[]
 }
 
@@ -50,7 +51,7 @@ export async function descent(
   const w = 2 * half + 1, h = w, N = w * h
 
   const elev = new Float32Array(N).fill(NaN)
-  const cls = new Uint8Array(N)
+  const cls = new Uint8Array(N).fill(EXPOSURE_UNKNOWN)
   const jobs: Promise<void>[] = []
   for (let ty = Math.floor(y0 / TILE); ty <= Math.floor((y0 + h - 1) / TILE); ty++) {
     for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x0 + w - 1) / TILE); tx++) {
@@ -148,14 +149,15 @@ export async function descent(
     return out
   }
   const lenOf = (cells: number[]) => {
-    let d = 0, avy = 0
+    let d = 0, avy = 0, unknown = 0
     for (let k = 1; k < cells.length; k++) {
       const a = cells[k - 1], b = cells[k]
       const step = cellM[Math.floor(b / w)] * (Math.abs(a - b) === 1 || Math.abs(a - b) === w ? 1 : Math.SQRT2)
       d += step
       if (cls[b] === 2) avy += step
+      else if (cls[b] === EXPOSURE_UNKNOWN) unknown += step
     }
-    return { d, avy }
+    return { d, avy, unknown }
   }
 
   // ---- Fall line ----
@@ -253,11 +255,11 @@ export async function descent(
     let climb = 0
     for (let k = 1; k < cells.length; k++) climb += Math.max(0, elev[cells[k]] - elev[cells[k - 1]])
     if (climb > 250) continue
-    const { d, avy } = lenOf(cells)
+    const { d, avy, unknown } = lenOf(cells)
     const path = simplify(cells.map((i) => [i % w, Math.floor(i / w)] as [number, number]), 0.8).map(([x, y]) => toLngLat(Z, x + x0 + 0.5, y + y0 + 0.5))
     path[0] = req.from
     reach.push({
-      name: t.name, kind: t.kind, climbM: climb, distM: d, dropM: startElev - elev[cell], avyM: avy, via: viaNames(cells), path,
+      name: t.name, kind: t.kind, climbM: climb, distM: d, dropM: startElev - elev[cell], avyM: avy, unknownM: unknown, via: viaNames(cells), path,
       resort: t.kind === 'lift' ? resortAt(...toLL(cell)) : null, leavesResort: leaves(cells),
       status: climb <= 15 ? 'downhill' : climb <= 60 ? 'short' : 'climb',
     })
@@ -273,7 +275,7 @@ export async function descent(
     fall: {
       leavesResort: leaves(fall),
       path: fallPath, glideStop: glide >= 0 ? toLL(fall[glide]) : null, endElev: elev[fall.at(-1)!], distM: fl.d, end,
-      via: viaNames(fall), avyM: fl.avy,
+      via: viaNames(fall), avyM: fl.avy, unknownM: fl.unknown,
     },
     reach: uniq,
   }

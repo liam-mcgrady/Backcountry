@@ -5,18 +5,20 @@ import { setLiveTrack } from '../lib/tourLayer'
 import { analyseTour, dur, ft, thin, type Tour } from '../lib/tour'
 import { dbPut } from '../lib/db'
 import { aspectName, queryPoint } from '../lib/terrain'
-import { exposureAt, type ExposureClass } from '../lib/exposure'
+import { exposureAt } from '../lib/exposure'
+import { EXPOSURE_UNKNOWN, type ExposureClass } from '../lib/exposureClass'
 import { turnaroundDate, type TripPlan } from '../lib/trip'
-import { alertLevel, alertText, alertsEnabled, announce, setAlertsEnabled, subscribeAlerts, unlockAudio } from '../lib/alerts'
+import { alertLevel, alertNoData, alertText, alertsEnabled, announce, setAlertsEnabled, subscribeAlerts, unlockAudio } from '../lib/alerts'
 import { Volume2, VolumeX } from 'lucide-react'
 
 /** Avalanche alert status and controls. */
 function AlertBar() {
   const lv = useSyncExternalStore(subscribeAlerts, alertLevel)
+  const noData = useSyncExternalStore(subscribeAlerts, alertNoData)
   const on = useSyncExternalStore(subscribeAlerts, alertsEnabled)
   return (
-    <div className={`alertbar l${lv ?? 0}`}>
-      <span>{lv == null ? 'Avalanche alerts: waiting for GPS…' : alertText(lv)}</span>
+    <div className={`alertbar ${noData ? 'nodata' : `l${lv ?? 0}`}`}>
+      <span>{noData ? 'No avalanche data here: alerts can’t warn you' : lv == null ? 'Avalanche alerts: waiting for GPS…' : alertText(lv)}</span>
       <button className="link" onClick={() => { unlockAudio(); announce(3) }}>Test</button>
       <button className="link" onClick={() => setAlertsEnabled(!on)} aria-label={on ? 'Mute alerts' : 'Turn alerts on'}>
         {on ? <Volume2 size={17} /> : <VolumeX size={17} />}
@@ -30,6 +32,7 @@ const EXPOSURE_TAG: Record<ExposureClass, { text: string; cls: string }> = {
   0: { text: 'Not in or below avalanche terrain', cls: 'ok' },
   1: { text: 'Below avalanche terrain (runout)', cls: 'warn' },
   2: { text: 'In avalanche terrain', cls: 'bad' },
+  3: { text: 'No avalanche data here: don’t assume it’s clear', cls: 'nodata' },
 }
 
 function useRecorder() {
@@ -55,7 +58,7 @@ export function RecordCard({ map, alpha, trip, onFinished }: {
   const rec = useRecorder()
   const [now, setNow] = useState(Date.now())
   const [small, setSmall] = useState(false)
-  const [here, setHere] = useState<{ slope: number; aspect: number; cls: ExposureClass | null } | null>(null)
+  const [here, setHere] = useState<{ slope: number; aspect: number; cls: ExposureClass } | null>(null)
   const [confirmStop, setConfirmStop] = useState(false)
   const [saving, setSaving] = useState('')
   const lastQuery = useRef(0)
@@ -73,8 +76,8 @@ export function RecordCard({ map, alpha, trip, onFinished }: {
     const last = rec.points.at(-1)
     if (!last || Date.now() - lastQuery.current < 10_000) return
     lastQuery.current = Date.now()
-    Promise.all([queryPoint(last.lng, last.lat), exposureAt(alpha, last.lng, last.lat, true).catch(() => null)])
-      .then(([q, cls]) => setHere({ slope: q.slope, aspect: q.aspect, cls: cls as ExposureClass | null }))
+    Promise.all([queryPoint(last.lng, last.lat), exposureAt(alpha, last.lng, last.lat, true).catch(() => EXPOSURE_UNKNOWN as ExposureClass)])
+      .then(([q, cls]) => setHere({ slope: q.slope, aspect: q.aspect, cls }))
       .catch(() => setHere(null))
   }, [map, rec, nPts, alpha])
 
@@ -136,9 +139,9 @@ export function RecordCard({ map, alpha, trip, onFinished }: {
       </div>
       <AlertBar />
       {here && (
-        <div className={`rec-here ${here.cls != null ? EXPOSURE_TAG[here.cls].cls : ''}`}>
+        <div className={`rec-here ${EXPOSURE_TAG[here.cls].cls}`}>
           Here: <b>{here.slope.toFixed(0)}° {aspectName(here.aspect)}</b>
-          {here.cls != null && <> · {EXPOSURE_TAG[here.cls].text}</>}
+          {' '}· {EXPOSURE_TAG[here.cls].text}
         </div>
       )}
       {toTurn != null && (

@@ -268,6 +268,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .fly-read span { font-size: 11px; color: var(--muted); }
 .fly-exp { border-radius: 8px; padding: 4px 8px; font-size: 13px; font-weight: 600; background: var(--ok-soft); color: var(--ok); }
 .fly-exp.e1 { background: var(--warn-soft); color: var(--warn); }
+.fly-exp.e3 { background: #e2e8f0; color: #334155; }
 .fly-exp.e2 { background: var(--bad-soft); color: var(--bad); }
 .fly-actions { display: flex; align-items: center; gap: 10px; }
 .fly-actions .play {

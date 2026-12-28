@@ -3,6 +3,7 @@
 // speaks and vibrates when you move into, next to, below or back out of avalanche terrain.
 // iPhone only allows sound after a tap, so `unlockAudio()` must run from a button press.
 import { DEFAULT_RUNOUT, exposureForPoints } from './exposure'
+import { EXPOSURE_UNKNOWN } from './exposureClass'
 
 export type AlertLevel = 0 | 1 | 2 | 3 // 0 clear, 1 avalanche terrain nearby, 2 below it (runout), 3 in it
 const KEY = 'backcountry.alerts.v1'
@@ -19,6 +20,7 @@ let level: AlertLevel | null = null
 let pending: { level: AlertLevel; n: number } | null = null
 let lastSpoken = 0
 let checking = false
+let noData = false
 let alpha: number = DEFAULT_RUNOUT.alpha
 /** Use the same runout setting as the map. */
 export function setAlertAlpha(a: number) { alpha = a }
@@ -26,9 +28,12 @@ const listeners = new Set<() => void>()
 
 export const alertsEnabled = () => enabled
 export const alertLevel = () => level
+/** True while the ground around you can't be checked, so alerts can't warn you. */
+export const alertNoData = () => noData
 export const alertText = (l: AlertLevel) => TEXT[l]
 export function subscribeAlerts(l: () => void) { listeners.add(l); return () => { listeners.delete(l) } }
 const emit = () => listeners.forEach((l) => l())
+function setNoData(v: boolean) { if (noData !== v) { noData = v; emit() } }
 
 export function setAlertsEnabled(on: boolean) {
   enabled = on
@@ -97,6 +102,9 @@ export async function checkFix(lng: number, lat: number, accuracyM: number) {
     const here = ex[0]
     const near = Array.from(ex.slice(1)).some((v) => v === 2)
     const l: AlertLevel = here === 2 ? 3 : here === 1 ? 2 : near ? 1 : 0
+    // With data missing around you, only a rise to a worse level counts: never say it's clear or easing off.
+    if (ex.includes(EXPOSURE_UNKNOWN) && l <= (level ?? 0)) { pending = null; setNoData(true); return }
+    setNoData(false)
     if (level == null) { level = l; emit(); if (enabled && l > 0) announce(l); return }
     if (l === level) { pending = null; return }
     pending = pending && pending.level === l ? { level: l, n: pending.n + 1 } : { level: l, n: 1 }
@@ -106,9 +114,9 @@ export async function checkFix(lng: number, lat: number, accuracyM: number) {
       level = l; pending = null; emit()
       if (enabled) announce(l)
     }
-  } catch { /* exposure model unavailable (offline, not downloaded): stay quiet */ } finally {
+  } catch { setNoData(true) /* exposure model unavailable: show it, but don't speak */ } finally {
     checking = false
   }
 }
 
-export function resetAlerts() { level = null; pending = null; emit() }
+export function resetAlerts() { level = null; pending = null; noData = false; emit() }

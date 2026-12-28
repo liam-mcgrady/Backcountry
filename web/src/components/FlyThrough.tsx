@@ -4,6 +4,7 @@ import type { Map as MlMap } from 'maplibre-gl'
 import { ImagePlus, MessageSquarePlus, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { MomentCard, MomentEditor } from './Moments'
 import { captureTime, deleteMoment, listMoments, newId, saveMoment, toMedia, type Moment } from '../lib/moments'
+import { EXPOSURE_NAMES, EXPOSURE_UNKNOWN } from '../lib/exposureClass'
 import { RouteProfile } from './RouteProfile'
 import type { RouteSample } from '../lib/route'
 import { setRouteCursor } from '../lib/routeLayer'
@@ -225,7 +226,7 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
   const k = Math.max(0, Math.min(times.length - 2, times.findIndex((x) => x > t) - 1))
   const dz = (samples[k + 1]?.ele ?? 0) - (samples[k]?.ele ?? 0)
   const phase = samples[k + 1] && samples[k + 1].d === samples[k].d ? 'transition' : dz > 0.3 ? 'skinning up' : dz < -0.3 ? 'skiing down' : 'flat'
-  const exp = ['Clear of avalanche terrain', 'Below avalanche terrain', 'In avalanche terrain'][s?.exposure ?? 0]
+  const exp = EXPOSURE_NAMES[s?.exposure ?? EXPOSURE_UNKNOWN]
   return (
     <>
     {showing && !editing && (
@@ -252,7 +253,7 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
         <b>{startAt ? new Date(startAt.getTime() + t * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : fmtDur(t)}</b>
         <span>{startAt ? `${fmtDur(t)} in · ` : ''}{phase} · finish {startAt ? new Date(startAt.getTime() + totalT * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : `at ${fmtDur(totalT)}`}</span>
       </div>
-      <div className={`fly-exp e${s?.exposure ?? 0}`}>{exp}</div>
+      <div className={`fly-exp e${s?.exposure ?? EXPOSURE_UNKNOWN}`}>{exp[0].toUpperCase() + exp.slice(1)}</div>
       <RouteProfile samples={samples} cursor={cur.i} onCursor={seek} />
       <div className="fly-actions">
         <button className="play" onClick={() => {
@@ -305,7 +306,7 @@ export function tourSamples(points: { lat: number; lng: number; ele: number | nu
       const h = Math.sin(dLat / 2) ** 2 + Math.cos(q.lat * toR) * Math.cos(p.lat * toR) * Math.sin(dLng / 2) ** 2
       d += 2 * R * Math.asin(Math.sqrt(h))
     }
-    out.push({ lng: p.lng, lat: p.lat, d, ele: p.ele, slope: null, aspect: null, exposure: exposure?.[i] ?? 0 })
+    out.push({ lng: p.lng, lat: p.lat, d, ele: p.ele, slope: null, aspect: null, exposure: exposure?.[i] ?? EXPOSURE_UNKNOWN })
   })
   return out
 }

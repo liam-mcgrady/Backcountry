@@ -277,6 +277,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
             <div><b>{a ? hm(a.hours) : '–'}</b><span>est. time</span></div>
             <div><b className={a && a.avalancheM > 0 ? 'red' : ''}>{a ? (a.avalancheM / MI).toFixed(2) : '–'}</b><span>mi in av. terrain</span></div>
           </div>
+          {a && a.unknownM > 0 && <p className="small warn-text">Avalanche data didn’t load for {(a.unknownM / MI).toFixed(2)} mi (gray). Don’t assume it’s clear.</p>}
           <div className="seg small">
             <button className={!smart ? 'on' : ''} onClick={() => setRoute((r) => r && { ...r, via: undefined })}>Straight lines</button>
             <button className={smart ? 'on' : ''} onClick={() => setRoute((r) => r && { ...r, via: r.via ?? (r.waypoints.length ? [r.waypoints[0], ...(r.waypoints.length > 1 ? [r.waypoints.at(-1)!] : [])] : []), avoid: r.avoid ?? 1 })}>
@@ -306,7 +307,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
   }
 
   if (mode === 'detail' && route) {
-    const clear = a ? Math.max(0, a.distanceM - a.avalancheM - a.exposedM) : 0
+    const clear = a ? Math.max(0, a.distanceM - a.avalancheM - a.exposedM - a.unknownM) : 0
     const maxAsp = a ? Math.max(1, ...Object.values(a.steepAspects)) : 1
     return (
       <Sheet title="Route" onClose={onClose}>
@@ -366,15 +367,17 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
             <h3>Today’s avalanche forecast vs this route</h3>
             <ForecastCard fc={fc} onChange={setFc} />
             {fc && (() => {
-              const al = alignRoute(fc, a.samples, a.samples, { runoutM: a.exposedM })
+              const al = alignRoute(fc, a.samples, a.samples, { runoutM: a.exposedM, unknownM: a.unknownM })
               const onProblem = a.samples.filter((x, i) => i > 0 && problemsAt(fc, x).length)
               return (
                 <div className="fc-check">
                   {fc.problems.some((p) => p.kind !== 'unknown') && (
-                    <div className={`flag ${onProblem.length ? 'warn' : 'info'}`}>
+                    <div className={`flag ${onProblem.length || a.samples.some((x) => x.slope == null) ? 'warn' : 'info'}`}>
                       {onProblem.length
                         ? `About ${Math.round(onProblem.length * 20 * FT).toLocaleString()} ft of this route (up or down) crosses slopes on today’s problem aspects and elevations. Those pitches are marked ⚑ above: tap one to see it.`
-                        : '✓ No part of this route crosses 25°+ slopes on today’s problem aspects and elevations.'}
+                        : a.samples.some((x) => x.slope == null)
+                          ? 'Slope data didn’t load for part of this route, so it can’t be fully checked against today’s problem slopes.'
+                          : '✓ No part of this route crosses 25°+ slopes on today’s problem aspects and elevations.'}
                     </div>
                   )}
                   {al.lines.map((l, k) => <div key={k} className={`flag ${l.level === 'ok' ? 'info' : l.level}`}>{l.level === 'ok' ? '✓ ' : ''}{l.text}</div>)}
@@ -385,11 +388,13 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
             <div className="expbar">
               <div style={{ flex: a.avalancheM, background: EXPOSURE_LINE_COLORS[2] }} />
               <div style={{ flex: a.exposedM, background: EXPOSURE_LINE_COLORS[1] }} />
+              <div style={{ flex: a.unknownM, background: EXPOSURE_LINE_COLORS[3] }} />
               <div style={{ flex: clear, background: EXPOSURE_LINE_COLORS[0] }} />
             </div>
             <p className="muted">
               <b>{(a.avalancheM / MI).toFixed(2)} mi</b> in avalanche terrain · <b>{(a.exposedM / MI).toFixed(2)} mi</b> below it · {(clear / MI).toFixed(2)} mi clear
-              {a.avalancheM + a.exposedM === 0 ? '. This line stays out of and out from under avalanche terrain at the current runout setting.' : '.'}
+              {a.unknownM > 0 && <> · <b className="warn-text">{(a.unknownM / MI).toFixed(2)} mi not checked</b> (avalanche data didn’t load; don’t assume it’s clear)</>}
+              {a.avalancheM + a.exposedM + a.unknownM === 0 ? '. This line stays out of and out from under avalanche terrain at the current runout setting.' : '.'}
             </p>
             {Object.keys(a.steepAspects).length > 0 && (
               <>

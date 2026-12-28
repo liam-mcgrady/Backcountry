@@ -80,7 +80,8 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
   if (sel?.analysis) {
     const a = sel.analysis
     const tourNotes = notes.filter((n) => n.createdAt >= a.startT && n.createdAt <= a.endT)
-    const clearS = Math.max(0, a.durationS - a.avalancheS - a.exposedS)
+    const unknownS = a.unknownS ?? 0
+    const clearS = Math.max(0, a.durationS - a.avalancheS - a.exposedS - unknownS)
     const maxAsp = Math.max(1, ...Object.values(a.descentAspects))
     return (
       <Sheet title={sel.name} onClose={() => { setSel(null); onShow(null); onClose() }}>
@@ -106,12 +107,14 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
         <div className="expbar">
           <div style={{ flex: a.avalancheS, background: EXPOSURE_LINE_COLORS[2] }} />
           <div style={{ flex: a.exposedS, background: EXPOSURE_LINE_COLORS[1] }} />
+          <div style={{ flex: unknownS, background: EXPOSURE_LINE_COLORS[3] }} />
           <div style={{ flex: clearS, background: EXPOSURE_LINE_COLORS[0] }} />
         </div>
         <p>
           <b style={{ color: EXPOSURE_LINE_COLORS[2] }}>{dur(a.avalancheS)}</b> in avalanche terrain ·{' '}
           <b style={{ color: EXPOSURE_LINE_COLORS[1] }}>{dur(a.exposedS)}</b> below it ·{' '}
           <b style={{ color: EXPOSURE_LINE_COLORS[0] }}>{dur(clearS)}</b> clear
+          {unknownS > 0 && <> · <b style={{ color: EXPOSURE_LINE_COLORS[3] }}>{dur(unknownS)}</b> not checked (avalanche data didn’t load)</>}
         </p>
         <p className="muted">
           Steepest slope under your skin track: {a.maxSlopeClimb?.toFixed(0) ?? '–'}°. Steepest on the way down:{' '}
@@ -154,7 +157,8 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
                 <td>
                   {s.avalancheS > 0 && <span className="pill red">{dur(s.avalancheS)}</span>}
                   {s.exposedS > 0 && <span className="pill orange">{dur(s.exposedS)}</span>}
-                  {!s.avalancheS && !s.exposedS && <span className="muted">clear</span>}
+                  {!!s.unknownS && <span className="pill gray" title="Avalanche data didn’t load">{dur(s.unknownS)} ?</span>}
+                  {!s.avalancheS && !s.exposedS && !s.unknownS && <span className="muted">clear</span>}
                 </td>
               </tr>
             ))}

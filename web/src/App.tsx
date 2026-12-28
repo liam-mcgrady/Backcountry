@@ -49,6 +49,7 @@ import { RESORT_LAYERS, resortFeatureHTML } from './lib/resorts'
 import { addNotesLayer, loadNotes, setNotesData, type FieldNote } from './lib/notes'
 import { ASPECTS, ASPECT_COLORS, SLOPE_CLASSES, aspectName, filterTiles, queryPoint, registerTerrainProtocols, type TerrainFilter } from './lib/terrain'
 import { DEFAULT_RUNOUT, EXPOSURE_CLASSES, EXPOSURE_MIN_ZOOM, RUNOUT_PRESETS, exposureAt, exposureTiles, exposureText, registerExposureProtocol } from './lib/exposure'
+import { EXPOSURE_UNKNOWN, type ExposureClass } from './lib/exposureClass'
 import {
   OUTCOME_STYLE, addAvalancheLayer, loadAvalanches, nearby, nearbyHTML, recordHTML, setAvalancheData,
   type AvalancheData,
@@ -294,11 +295,11 @@ export default function App() {
         .slice(0, 3).map((f) => resortFeatureHTML(f.properties)).join('')
       popup.setLngLat(e.lngLat).setHTML('<div class="pt">Reading terrain…</div>').addTo(map)
       try {
-        const [p, cls] = await Promise.all([queryPoint(lng, lat), exposureAt(runoutRef.current, lng, lat, map.getZoom() >= 14).catch(() => null)])
+        const [p, cls] = await Promise.all([queryPoint(lng, lat), exposureAt(runoutRef.current, lng, lat, map.getZoom() >= 14).catch(() => EXPOSURE_UNKNOWN as ExposureClass)])
         popup.setHTML(
           `<div class="pt">${resortHTML}<b>${Math.round(p.elevationM * M_TO_FT).toLocaleString()} ft</b>
            <div>Slope <b>${p.slope.toFixed(0)}°</b> · Aspect <b>${aspectName(p.aspect)}</b> (${p.aspect.toFixed(0)}°)</div>
-           ${cls === null ? '' : `<div>${exposureText(cls)}</div>`}
+           <div>${exposureText(cls)}</div>
            ${avRef.current?.records.length ? nearbyHTML(nearby(avRef.current.records, lat, lng, NEARBY_MI * 1609.34), NEARBY_MI) : ''}
            <div class="muted">${lat.toFixed(5)}, ${lng.toFixed(5)}</div>
            <div class="popup-acts"><button class="popup-act" data-route="${lng},${lat}">Plan a route from here</button>

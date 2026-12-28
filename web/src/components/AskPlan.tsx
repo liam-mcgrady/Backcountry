@@ -216,10 +216,11 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
             <div><b>{hm(c.totalH)}</b><span>total</span></div>
             <div><b>{a.maxEleM != null ? `${Math.round(a.maxEleM * FT).toLocaleString()}′` : '–'}</b><span>high point</span></div>
           </div>
-          <p className={`small ${a.avalancheM + a.exposedM > 0 ? 'red' : 'ok'}`}>
-            {a.avalancheM + a.exposedM === 0
+          <p className={`small ${a.avalancheM + a.exposedM + a.unknownM > 0 ? 'red' : 'ok'}`}>
+            {a.avalancheM + a.exposedM + a.unknownM === 0
               ? '✓ The route stays out of avalanche terrain and out from under it (model, current runout setting).'
-              : '⚠ Part of this route is in or below avalanche terrain.'}
+              : a.avalancheM + a.exposedM === 0 ? '⚠ Avalanche data didn’t load for part of this route, so it isn’t checked. Don’t assume it’s clear.'
+                : `⚠ Part of this route is in or below avalanche terrain.${a.unknownM > 0 ? ' Avalanche data didn’t load for another part.' : ''}`}
           </p>
           {c.face ? (
             <>

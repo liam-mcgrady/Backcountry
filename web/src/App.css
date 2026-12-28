@@ -53,6 +53,7 @@
 .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-top: 4px; }
 .tag.red { background: #d61928; color: #fff; }
 .tag.orange { background: #ff8c00; color: #1c2430; }
+.tag.gray { background: #475569; color: #fff; }
 .tag.green { background: #2e9e57; color: #fff; }
 .av .k { color: #6b7684; font-size: 12px; margin-right: 4px; }
 .av-sum { margin-top: 6px; font-size: 13px; max-height: 120px; overflow: auto; border-left: 3px solid #ccd3db; padding-left: 8px; }
@@ -126,6 +127,7 @@
 .segs td, .segs th { padding: 4px 3px; border-bottom: 1px solid #eef1f4; }
 .pill { display: inline-block; border-radius: 6px; padding: 0 5px; font-size: 11px; font-weight: 700; margin-right: 3px; }
 .pill.red { background: #d61928; color: #fff; }
+.pill.gray { background: #64748b; color: #fff; }
 .pill.orange { background: #ff8c00; color: #1c2430; }
 .tour-item { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px;
   border: 1px solid #e1e6ec; background: #fff; border-radius: 12px; padding: 10px 12px; }
@@ -226,6 +228,7 @@
 .rec-grid b { font-size: 20px; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .rec-grid span { font-size: 11px; color: #6b7684; }
 .rec-here, .rec-turn { border-radius: 8px; padding: 4px 8px; background: #eef6f0; color: #145c33; }
+.rec-here.nodata { background: #e2e8f0; color: #334155; }
 .rec-here.warn, .rec-turn.warn { background: #fff3e0; color: #8a4b00; }
 .rec-here.bad, .rec-turn.bad { background: #fdecea; color: #8a1c10; }
 .rec-actions { display: flex; gap: 6px; }

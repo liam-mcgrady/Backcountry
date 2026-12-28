@@ -299,7 +299,7 @@ const sampleAspect = (s: RouteSample): Aspect | null => (s.aspect == null ? null
  * steeper ground (25°+) on the aspects and elevations of today's problems.
  * `skied` = samples you ski down (laps, faces, the run out); `all` = the whole line.
  */
-export function alignRoute(fc: AvyForecast, all: RouteSample[], skied: RouteSample[], extra: { faceAspect?: string; faceMaxSlope?: number; runoutM: number }): Alignment {
+export function alignRoute(fc: AvyForecast, all: RouteSample[], skied: RouteSample[], extra: { faceAspect?: string; faceMaxSlope?: number; runoutM: number; unknownM: number }): Alignment {
   const lines: Alignment['lines'] = []
   let penalty = 0, faceBad = false
   const fmt = (m: number) => Math.round(m * FT).toLocaleString()
@@ -338,6 +338,8 @@ export function alignRoute(fc: AvyForecast, all: RouteSample[], skied: RouteSamp
       lines.push({ level: 'ok', text: `${PROBLEM_NAMES[p.kind]} (${where}): ${maxS ? `steepest skiing on those slopes ${Math.round(maxS)}°, under ${near}°.` : 'you don’t ski those slopes.'}` })
     }
   }
+  if (extra.unknownM > 0) lines.push({ level: 'warn', text: `Avalanche terrain data didn’t load for ${fmt(extra.unknownM)} ft of this route, so that part isn’t checked.` })
+  if (skied.some((s) => s.slope == null)) lines.push({ level: 'warn', text: 'Slope data didn’t load for part of this route, so the slope checks here are incomplete.' })
   if (extra.runoutM > 0) {
     penalty += 10 + extra.runoutM / (fc.overall >= 2 ? 10 : 25)
     const long = fc.overall >= 2 || extra.runoutM * FT > 400

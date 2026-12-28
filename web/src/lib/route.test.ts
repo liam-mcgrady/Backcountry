@@ -44,6 +44,16 @@ describe('routeLength and densify', () => {
   })
 })
 
+describe('worst exposure on a pitch', () => {
+  const worst = (...exposure: number[]) =>
+    descentsOf(line(upAndDown, (i) => ({ exposure: exposure[i % exposure.length] })))[0].pitches[0].exposure
+  it('shows missing data over clear ground and runouts, but never over avalanche terrain', () => {
+    expect(worst(0, 1)).toBe(1)
+    expect(worst(0, 1, 3)).toBe(3)
+    expect(worst(3, 2, 0)).toBe(2)
+  })
+})
+
 describe('analyseRoute', () => {
   beforeEach(() => {
     // An even 300 m climb from START to TOP on a 35° east-facing slope.
@@ -51,6 +61,14 @@ describe('analyseRoute', () => {
       elevationM: 2500 + ((lat - START[1]) / 0.009) * 300, slope: 35, aspect: 90,
     }))
     vi.mocked(exposureForPoints).mockImplementation(async (_alpha, pts) => new Uint8Array(pts.length).fill(2))
+  })
+
+  it('counts ground as unknown, never clear, when exposure fails to load', async () => {
+    vi.mocked(exposureForPoints).mockRejectedValue(new Error('worker failed'))
+    const a = await analyseRoute([START, TOP], 24)
+    expect(a.samples.every((s) => s.exposure === 3)).toBe(true)
+    expect(a.unknownM).toBeCloseTo(a.distanceM, 6)
+    expect(a.avalancheM + a.exposedM).toBe(0)
   })
 
   it('totals climbing, descent and time with separate up and down rates', async () => {
