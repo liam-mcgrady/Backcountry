@@ -95,6 +95,7 @@ export function SkiFrom({ map, at, alpha, parking, onClose }: {
               {f.glideStop && <> <span className="warn-text">Glide runs out</span> at the orange dot (skate or walk from there).</>}
               {f.leavesResort && <> <span className="warn-text">Leaves the {res.startResort} boundary.</span></>}
               {f.avyM > 30 && <> <span className="warn-text">Crosses {mi(f.avyM)} of avalanche terrain.</span></>}
+              {f.unknownM > 30 && <> <span className="warn-text">Avalanche data didn’t load for {mi(f.unknownM)} of it.</span></>}
             </div>
           </div>
           <div className="ski-list">
@@ -108,6 +109,7 @@ export function SkiFrom({ map, at, alpha, parking, onClose }: {
                     {STATUS[r.status].label}{r.climbM > 15 ? ` (${ft(r.climbM)} up)` : ''} · {mi(r.distM)}
                     {r.via.length ? ` · via ${r.via.slice(0, 2).join(', ')}` : ''}
                     {r.avyM > 30 ? ` · ⚠ ${mi(r.avyM)} avalanche terrain` : ''}
+                    {r.unknownM > 30 ? ` · ? ${mi(r.unknownM)} not checked for avalanche terrain` : ''}
                   </small>
                   {r.leavesResort && <small className="warn-text">Goes out of bounds: backcountry, no patrol or avalanche control</small>}
                 </span>

@@ -92,7 +92,8 @@ export async function findFaces(path: LngLat[], alpha: number, {
       // Ground we didn't look at counts as unsafe: never call a face safe next to the unknown.
       if (rr < 0 || cc < 0 || rr >= H || cc >= W) { unsafe[i] = 1; break }
       const j = rr * W + cc
-      if (!inside[j] || slope[j] >= maxSlope || expo[j] === 2) { unsafe[i] = 1; break }
+      // Exposure 2 is avalanche terrain, 3 is ground we couldn't check.
+      if (!inside[j] || slope[j] >= maxSlope || expo[j] >= 2) { unsafe[i] = 1; break }
     }
   }
   // Start from the highest fun cells; trace the fall line down while it stays safe.

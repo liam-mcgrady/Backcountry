@@ -5,6 +5,7 @@
 //   2 = AVALANCHE TERRAIN: slopes steep enough to slide (start zones / tracks)
 //   1 = EXPOSED: below avalanche terrain, inside a possible runout
 //   0 = neither
+//   3 = UNKNOWN: elevation data this cell depends on didn't load, so it can't be called clear
 //
 // Runout uses the "alpha angle" energy-line model used in avalanche hazard mapping:
 // a slide starting at elevation z0 can reach a point if the line from the start down
@@ -18,6 +19,7 @@
 import { TILE, loadDem, pixelSize } from './dem'
 import { autoRoute, type AutoRouteRequest } from './autoroute'
 import { descent, type DescentRequest } from './descent'
+import { EXPOSURE_UNKNOWN } from './exposureClass'
 
 const ANALYSIS_ZOOM = 13 // ~14 m cells; a 3x3 tile window gives ~3.7 km of margin
 // Close-up analysis: ~7 m cells (about the resolution of the USGS source data here).
@@ -51,6 +53,7 @@ async function mosaic(z: number, x: number, y: number, R: number) {
           }
         } catch {
           // Missing tile (e.g. offline at the edge of a downloaded zone): leave as NaN.
+          // analyse() marks the ground that depends on it as unknown.
         }
       }),
     ),
@@ -132,6 +135,11 @@ async function analyse(alpha: number, z: number, x: number, y: number): Promise<
   }
   const order = keys.subarray(0, count).sort()
 
+  // Where elevation is missing we can't see start zones. Cells whose own slope test touches a
+  // gap, and everything a slide from there could flow down to, can't be called clear.
+  const incomplete = count < N
+  const unsure = incomplete ? nearGaps(elev, W, GAP_REACH) : null
+
   const energy = new Float32Array(N).fill(-Infinity)
   // Neighbours in compass order (N, NE, E, SE, S, SW, W, NW) so ±1 means ±45°.
   const RING_R = [-1, -1, 0, 1, 1, 1, 0, -1]
@@ -142,7 +150,8 @@ async function analyse(alpha: number, z: number, x: number, y: number): Promise<
     const zi = elev[i]
     if (start[i] && energy[i] < zi) energy[i] = zi
     const e = energy[i]
-    if (e < zi) continue // not reached by any slide
+    const reached = e >= zi, maybe = unsure !== null && unsure[i] === 1
+    if (!reached && !maybe) continue // not reached by any slide
     const r = (i / W) | 0, c = i - r * W
     const cs = cellRow[r]
     // Find the steepest-descent direction, then let the slide continue only within
@@ -162,6 +171,8 @@ async function analyse(alpha: number, z: number, x: number, y: number): Promise<
       if (rr < 0 || rr >= W || cc < 0 || cc >= W) continue
       const j = rr * W + cc
       if (!(elev[j] < zi)) continue // only flows downhill
+      if (maybe) unsure[j] = 1
+      if (!reached) continue
       const cand = e - TAN_ALPHA * cs * (RING_DIAG[n] ? Math.SQRT2 : 1)
       if (cand > energy[j]) energy[j] = cand
     }
@@ -179,14 +190,33 @@ async function analyse(alpha: number, z: number, x: number, y: number): Promise<
     for (let c = 0; c < P; c++) {
       const i = (r - 1 + R * TILE) * W + (c - 1 + R * TILE)
       const o = r * P + c
-      cls[o] = start[i] ? 2 : energy[i] >= elev[i] ? 1 : 0
+      cls[o] = start[i] ? 2 : energy[i] >= elev[i] ? 1 : unsure?.[i] ? EXPOSURE_UNKNOWN : 0
       const tv = start[i] ? Math.max(gradF[i] - tanThr, 0.002) : Math.min(gradF[i] - tanThr, -0.002)
       t[o] = Math.max(-30000, Math.min(30000, Math.round((tv === tv ? tv : -1) * 10000)))
       const mv = energy[i] - elev[i]
       m[o] = mv === mv ? Math.max(-3000, Math.min(3000, Math.round(mv * 10))) : -3000
     }
   }
-  return { cls, t, m }
+  return { cls, t, m, incomplete }
+}
+
+/** Reach of the slope and start-zone tests around a cell (smoothing 1 + slope 1 + 5x5 box 2). */
+const GAP_REACH = 4
+
+/** 1 for every cell without elevation, or within `reach` cells of one. */
+function nearGaps(elev: Float32Array, W: number, reach: number) {
+  const rows = new Uint8Array(W * W), out = new Uint8Array(W * W)
+  for (let i = 0; i < elev.length; i++) {
+    if (elev[i] === elev[i]) continue
+    const c = i % W
+    rows.fill(1, i - Math.min(c, reach), i + Math.min(W - 1 - c, reach) + 1)
+  }
+  for (let r = 0; r < W; r++) {
+    for (let k = Math.max(0, r - reach); k <= Math.min(W - 1, r + reach); k++) {
+      for (let c = 0; c < W; c++) if (rows[k * W + c]) out[r * W + c] = 1
+    }
+  }
+  return out
 }
 
 /** 3x3 binomial blur, in place (edges and NaN cells left as they are). */
@@ -202,7 +232,10 @@ function smooth(a: Float32Array, W: number) {
   }
 }
 
-type Analysis = { cls: Uint8Array; t: Int16Array; m: Int16Array }
+type Analysis = { cls: Uint8Array; t: Int16Array; m: Int16Array; incomplete: boolean }
+
+/** Keep an analysis with missing tiles only briefly, so it's redone once they can load. */
+const RETRY_MS = 15_000
 
 const cache = new Map<string, Promise<Analysis>>()
 /** Padded analysis ((TILE+2)²) for an analysis tile. */
@@ -211,7 +244,9 @@ function padded(alpha: number, z: number, x: number, y: number) {
   let p = cache.get(key)
   if (!p) {
     p = analyse(alpha, z, x, y)
-    p.catch(() => cache.delete(key))
+    const own = p
+    const drop = () => { if (cache.get(key) === own) cache.delete(key) }
+    p.then((a) => { if (a.incomplete) setTimeout(drop, RETRY_MS) }, drop)
     cache.set(key, p)
     if (cache.size > 64) cache.delete(cache.keys().next().value as string)
   }
@@ -229,12 +264,14 @@ async function classes(alpha: number, z: number, x: number, y: number) {
 const TERRAIN: [number, number, number, number] = [214, 25, 40, 235]
 const EXPOSED_A: [number, number, number, number] = [255, 140, 0, 225]
 const EXPOSED_B: [number, number, number, number] = [255, 140, 0, 70]
+const UNKNOWN_A: [number, number, number, number] = [71, 85, 105, 200]
+const UNKNOWN_B: [number, number, number, number] = [71, 85, 105, 70]
 
 async function renderTile(alpha: number, z: number, x: number, y: number) {
   const az = z >= FINE_ZOOM ? FINE_ZOOM : Math.min(z, ANALYSIS_ZOOM)
   const dz = z - az
   const ax = x >> dz, ay = y >> dz
-  const { cls, t: tf, m: mf } = await padded(alpha, az, ax, ay)
+  const { cls, t: tf, m: mf, incomplete } = await padded(alpha, az, ax, ay)
   const P = TILE + 2
   const scale = 1 << dz
   const offX = (x - (ax << dz)) * (TILE / scale)
@@ -259,18 +296,20 @@ async function renderTile(alpha: number, z: number, x: number, y: number) {
         const tv = w00 * tf[i] + w01 * tf[i + 1] + w10 * tf[i + P] + w11 * tf[i + P + 1]
         const mv = w00 * mf[i] + w01 * mf[i + 1] + w10 * mf[i + P] + w11 * mf[i + P + 1]
         k = tv > 0 ? 2 : mv >= 0 ? 1 : 0
+        if (!k && cls[Math.round(fy) * P + Math.round(fx)] === EXPOSURE_UNKNOWN) k = EXPOSURE_UNKNOWN
       }
       if (!k) continue
       // Diagonal stripes make "exposed" unmistakable next to solid "terrain".
       // Stripe phase uses global pixel coords so stripes line up across tile edges.
-      const col = k === 2 ? TERRAIN : (x * TILE + c + y * TILE + r) % 10 < 4 ? EXPOSED_A : EXPOSED_B
+      const stripe = (x * TILE + c + y * TILE + r) % 10 < 4
+      const col = k === 2 ? TERRAIN : k === EXPOSURE_UNKNOWN ? (stripe ? UNKNOWN_A : UNKNOWN_B) : stripe ? EXPOSED_A : EXPOSED_B
       const o = (r * TILE + c) * 4
       d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = col[3]
     }
   }
   const canvas = new OffscreenCanvas(TILE, TILE)
   canvas.getContext('2d')!.putImageData(img, 0, 0)
-  return canvas.transferToImageBitmap()
+  return { bitmap: canvas.transferToImageBitmap(), incomplete }
 }
 
 async function classAt(alpha: number, lng: number, lat: number, fine = false) {
@@ -295,8 +334,8 @@ self.onmessage = async (ev: MessageEvent<ExposureRequest>) => {
   const m = ev.data
   try {
     if (m.kind === 'tile') {
-      const bitmap = await renderTile(m.alpha, m.z, m.x, m.y)
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id: m.id, bitmap }, [bitmap])
+      const { bitmap, incomplete } = await renderTile(m.alpha, m.z, m.x, m.y)
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id: m.id, result: { bitmap, incomplete } }, [bitmap])
     } else if (m.kind === 'descent') {
       self.postMessage({ id: m.id, result: await descent(m, classes) })
     } else if (m.kind === 'route') {
@@ -304,7 +343,7 @@ self.onmessage = async (ev: MessageEvent<ExposureRequest>) => {
     } else if (m.kind === 'points') {
       const out = new Uint8Array(m.coords.length / 2)
       for (let i = 0; i < out.length; i++) {
-        out[i] = await classAt(m.alpha, m.coords[2 * i], m.coords[2 * i + 1]).catch(() => 0)
+        out[i] = await classAt(m.alpha, m.coords[2 * i], m.coords[2 * i + 1]).catch(() => EXPOSURE_UNKNOWN)
       }
       self.postMessage({ id: m.id, cls: out })
     } else {

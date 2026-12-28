@@ -63,6 +63,13 @@ describe('exposure around a pin', () => {
     expect(exposureSummary([2, 0])).toBe('the pin is in avalanche terrain')
     expect(exposureSummary([0, 0])).toBe('no avalanche terrain or runouts within 650 ft')
   })
+  it('says when data is missing instead of calling it clear', () => {
+    expect(exposureSummary([3, 0])).toMatch(/didn’t load for the pin/)
+    expect(exposureSummary([3, 2])).toMatch(/didn’t load for the pin.*avalanche terrain within/)
+    expect(exposureSummary([0, 3])).toMatch(/didn’t load.*don’t assume it’s clear/)
+    expect(exposureSummary([0, 3, 2])).toMatch(/but there is avalanche terrain within.*didn’t load/)
+    expect(exposureSummary([2, 3])).toMatch(/^the pin is in avalanche terrain; .*didn’t load/)
+  })
   it('looks up to 200 m away', () => {
     const p = { lng: -107.7, lat: 37.9 }, far = pointsAround(p).map(([x, y]) => Math.hypot((x - p.lng) * 111_320 * Math.cos((p.lat * Math.PI) / 180), (y - p.lat) * 111_320))
     expect(far[0]).toBe(0)

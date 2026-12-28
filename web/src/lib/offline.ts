@@ -27,17 +27,23 @@ const lat2y = (lat: number, z: number) => {
   return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z)
 }
 
-export function tilesInBBox(bbox: BBox, minZ: number, maxZ: number): [number, number, number][] {
+/** `ring`: extra tiles to add on every side, by zoom. */
+export function tilesInBBox(bbox: BBox, minZ: number, maxZ: number, ring: (z: number) => number = () => 0): [number, number, number][] {
   const out: [number, number, number][] = []
   for (let z = minZ; z <= maxZ; z++) {
     const x0 = lon2x(bbox[0], z), x1 = lon2x(bbox[2], z)
     const y0 = lat2y(bbox[3], z), y1 = lat2y(bbox[1], z)
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push([z, x, y])
+    const m = ring(z)
+    for (let x = x0 - m; x <= x1 + m; x++) for (let y = Math.max(0, y0 - m); y <= Math.min(2 ** z - 1, y1 + m); y++) out.push([z, x, y])
   }
   return out
 }
 
 export type DownloadPlan = { urls: { url: string; cache: string }[] }
+
+// The avalanche exposure analysis (z11 to z14) also reads the tiles around the one it draws, so
+// without them the edges of a downloaded area would show as unchecked. See exposure.worker.ts.
+const exposureRing = (z: number) => (z === 14 ? 2 : z >= 11 && z <= 13 ? 1 : 0)
 
 export function planDownload(bbox: BBox, basemapId: string): DownloadPlan {
   const urls: DownloadPlan['urls'] = []
@@ -48,7 +54,7 @@ export function planDownload(bbox: BBox, basemapId: string): DownloadPlan {
       cache: CACHE_BASEMAP,
     })
   }
-  for (const [z, x, y] of tilesInBBox(bbox, 9, DEM_MAX_ZOOM)) {
+  for (const [z, x, y] of tilesInBBox(bbox, 9, DEM_MAX_ZOOM, exposureRing)) {
     urls.push({ url: demTileUrl(z, x, y), cache: CACHE_DEM })
   }
   return { urls }

@@ -4,6 +4,7 @@
 import type { TrackPoint } from './activity'
 import { distanceM } from './avalanches'
 import { exposureForPoints } from './exposure'
+import { EXPOSURE_UNKNOWN } from './exposureClass'
 import { aspectName, queryPoint } from './terrain'
 
 export type Tour = {
@@ -29,6 +30,7 @@ export type Segment = {
   munterRate: number
   avalancheS: number // seconds in avalanche terrain
   exposedS: number // seconds below avalanche terrain
+  unknownS?: number // seconds that couldn't be checked (missing on tours saved before this existed)
 }
 
 export type TourAnalysis = {
@@ -45,10 +47,12 @@ export type TourAnalysis = {
   avgHr: number | null
   maxHr: number | null
   segments: Segment[]
-  /** Exposure class per point: 0 none, 1 exposed (runout), 2 avalanche terrain. */
+  /** Exposure class per point: 0 none, 1 exposed (runout), 2 avalanche terrain, 3 unknown. */
   exposure: number[]
   avalancheS: number
   exposedS: number
+  /** Seconds that couldn't be checked because terrain data didn't load (missing on older tours). */
+  unknownS?: number
   /** Seconds descending on slopes of 20°+, by aspect. */
   descentAspects: Record<string, number>
   maxSlopeClimb: number | null
@@ -126,10 +130,11 @@ export async function analyseTour(points: TrackPoint[], alpha: number): Promise<
   }
 
   const exposure = Array.from(await exposureForPoints(alpha, points))
-  let avalancheS = 0, exposedS = 0
+  let avalancheS = 0, exposedS = 0, unknownS = 0
   for (let i = 1; i < n; i++) {
     if (exposure[i] === 2) avalancheS += dt(i)
     else if (exposure[i] === 1) exposedS += dt(i)
+    else if (exposure[i] === EXPOSURE_UNKNOWN) unknownS += dt(i)
   }
 
   const hrs = points.map((p) => p.hr).filter((h): h is number => h != null && h > 0)
@@ -141,12 +146,13 @@ export async function analyseTour(points: TrackPoint[], alpha: number): Promise<
     const i0 = tps[k], i1 = tps[k + 1]
     const e0 = ele[i0], e1 = ele[i1]
     if (e0 == null || e1 == null || Math.abs(e1 - e0) < SEG_THRESHOLD_M) continue
-    let segHr = 0, segHrN = 0, av = 0, ex = 0, dur = 0
+    let segHr = 0, segHrN = 0, av = 0, ex = 0, unk = 0, dur = 0
     for (let i = i0 + 1; i <= i1; i++) {
       dur += dt(i)
       if (points[i].hr) { segHr += points[i].hr!; segHrN++ }
       if (exposure[i] === 2) av += dt(i)
       else if (exposure[i] === 1) ex += dt(i)
+      else if (exposure[i] === EXPOSURE_UNKNOWN) unk += dt(i)
     }
     const d = dist[i1] - dist[i0], v = Math.abs(e1 - e0)
     segments.push({
@@ -154,7 +160,7 @@ export async function analyseTour(points: TrackPoint[], alpha: number): Promise<
       i0, i1, startT: points[i0].t, durationS: dur, verticalM: v, distanceM: d,
       avgHr: segHrN ? segHr / segHrN : null,
       munterRate: dur > 0 ? (d / 1000 + v / 100) / (dur / 3600) : 0,
-      avalancheS: av, exposedS: ex,
+      avalancheS: av, exposedS: ex, unknownS: unk,
     })
   }
   const rate = (kind: Segment['kind']) => {
@@ -203,6 +209,7 @@ export async function analyseTour(points: TrackPoint[], alpha: number): Promise<
     exposure,
     avalancheS,
     exposedS,
+    unknownS,
     descentAspects,
     maxSlopeClimb,
     maxSlopeDescent,

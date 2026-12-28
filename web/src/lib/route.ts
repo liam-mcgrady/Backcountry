@@ -3,6 +3,7 @@
 
 import { distanceM } from './avalanches'
 import { exposureForPoints } from './exposure'
+import { EXPOSURE_UNKNOWN, worstExposure } from './exposureClass'
 import { SLOPE_CLASSES, aspectName, queryPoint } from './terrain'
 
 export type LngLat = [number, number]
@@ -29,7 +30,7 @@ export type RouteSample = {
   ele: number | null
   slope: number | null
   aspect: number | null
-  /** 0 clear, 1 below avalanche terrain, 2 in avalanche terrain. */
+  /** 0 clear, 1 below avalanche terrain, 2 in avalanche terrain, 3 unknown (data didn't load). */
   exposure: number
 }
 
@@ -45,6 +46,8 @@ export type RouteAnalysis = {
   /** Distance (m) in avalanche terrain / below it. */
   avalancheM: number
   exposedM: number
+  /** Distance (m) that couldn't be checked because terrain data didn't load. Not clear. */
+  unknownM: number
   /** Distance (m) on slopes of 30°+ by aspect. */
   steepAspects: Record<string, number>
   /** Estimated hours using the given Munter rates. */
@@ -88,16 +91,16 @@ export async function analyseRoute(
 ): Promise<RouteAnalysis> {
   const pts = densify(wps)
   const terrain = await Promise.all(pts.map((p) => queryPoint(p.lng, p.lat).catch(() => null)))
-  const exposure = pts.length ? Array.from(await exposureForPoints(alpha, pts).catch(() => new Uint8Array(pts.length))) : []
+  const exposure = pts.length ? Array.from(await exposureForPoints(alpha, pts).catch(() => new Uint8Array(pts.length).fill(EXPOSURE_UNKNOWN))) : []
   const samples: RouteSample[] = pts.map((p, i) => ({
     ...p,
     ele: terrain[i]?.elevationM ?? null,
     slope: terrain[i]?.slope ?? null,
     aspect: terrain[i]?.aspect ?? null,
-    exposure: exposure[i] ?? 0,
+    exposure: exposure[i] ?? EXPOSURE_UNKNOWN,
   }))
 
-  let up = 0, down = 0, hours = 0, avalancheM = 0, exposedM = 0, maxSlope: number | null = null
+  let up = 0, down = 0, hours = 0, avalancheM = 0, exposedM = 0, unknownM = 0, maxSlope: number | null = null
   const steepAspects: Record<string, number> = {}
   for (let i = 1; i < samples.length; i++) {
     const a = samples[i - 1], b = samples[i]
@@ -110,6 +113,7 @@ export async function analyseRoute(
     hours += units / (dz >= 0 ? climbRate : descentRate)
     if (b.exposure === 2) avalancheM += dd
     else if (b.exposure === 1) exposedM += dd
+    else if (b.exposure === EXPOSURE_UNKNOWN) unknownM += dd
     if (b.slope != null) {
       maxSlope = Math.max(maxSlope ?? 0, b.slope)
       if (b.slope >= 30 && b.aspect != null) {
@@ -125,7 +129,7 @@ export async function analyseRoute(
     ascentM: up, descentM: down,
     maxEleM: eles.length ? Math.max(...eles) : null,
     minEleM: eles.length ? Math.min(...eles) : null,
-    maxSlope, avalancheM, exposedM, steepAspects, hours, climbRate, descentRate,
+    maxSlope, avalancheM, exposedM, unknownM, steepAspects, hours, climbRate, descentRate,
   }
 }
 
@@ -192,7 +196,7 @@ export type Pitch = {
   maxSlope: number
   /** Direction the slope faces (most common aspect). */
   aspect: string
-  /** Worst avalanche exposure on the pitch: 0 clear, 1 runout, 2 avalanche terrain. */
+  /** Worst avalanche exposure on the pitch: 0 clear, 1 runout, 2 avalanche terrain, 3 partly unknown. */
   exposure: number
   /** Indices into the route's samples (low to high) covered by the pitch. */
   s0: number
@@ -262,7 +266,7 @@ export function descentsOf(samples: RouteSample[], { reverse = false, minDropM =
         avgSlope: slopes.reduce((s, x) => s + x, 0) / slopes.length,
         maxSlope: Math.max(...slopes),
         aspect: aspectName(asp),
-        exposure: Math.max(...ps.map((p) => p.exposure)),
+        exposure: worstExposure(ps.map((p) => p.exposure)),
         s0: reverse ? samples.length - 1 - j0 : i0,
         s1: reverse ? samples.length - 1 - i0 : j0,
       }

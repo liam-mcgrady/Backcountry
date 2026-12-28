@@ -342,6 +342,8 @@ export async function planTours(r: AskRequest, alpha0: number, defaultClimb: num
       const climbFt = a.ascentM * FT, miles = a.distanceM / MI
       if (a.avalancheM > 0) { score -= 60 + (a.avalancheM / 50); notes.push(`${Math.round(a.avalancheM * FT)} ft of the route is in avalanche terrain.`) }
       if (a.exposedM > 0) { score -= 20 + (a.exposedM / 100); notes.push(`${Math.round(a.exposedM * FT)} ft passes below avalanche terrain (runout).`) }
+      // Ground that couldn't be checked ranks like avalanche terrain.
+      if (a.unknownM > 0) { score -= 60 + (a.unknownM / 50); notes.push(`Avalanche data didn’t load for ${Math.round(a.unknownM * FT)} ft of the route.`) }
       if (r.level === 'beginner' && a.avalancheM + a.exposedM > 0) score -= 30 + a.avalancheM / 5 + a.exposedM / 15
       if (r.maxClimbFt != null && climbFt > r.maxClimbFt * 1.15) { score -= (climbFt - r.maxClimbFt) / 40; notes.push(`More climbing than you asked for (${Math.round(climbFt).toLocaleString()} ft).`) }
       if (r.minClimbFt != null && climbFt < r.minClimbFt) score -= (r.minClimbFt - climbFt) / 60
@@ -372,7 +374,7 @@ export async function planTours(r: AskRequest, alpha0: number, defaultClimb: num
       let align: Alignment | undefined
       if (fc) {
         const skied = [...(lap ? rev(S.slice(lap.from, lap.to + 1)) : []), ...rev(S)]
-        align = alignRoute(fc, S, skied, { runoutM: a.exposedM })
+        align = alignRoute(fc, S, skied, { runoutM: a.exposedM, unknownM: a.unknownM })
         score -= align.penalty
       }
       out.push({ tour: c, path: res.path, analysis: a, score, notes, upH: m.upH, downH: m.downH, baseH, laps, lap, totalH, descents, lapDescents, itinerary, align })
@@ -420,8 +422,8 @@ async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: n
       analyseRoute(face.line, alpha, climbRate, descentRate),
       analyseRoute(exit.path, alpha, climbRate, descentRate),
     ])
-    const avyM = a.avalancheM + aSkin.avalancheM, runM = a.exposedM + aSkin.exposedM
-    if (r.level === 'beginner' && avyM > 0) continue
+    const avyM = a.avalancheM + aSkin.avalancheM, runM = a.exposedM + aSkin.exposedM, unknownM = a.unknownM + aSkin.unknownM
+    if (r.level === 'beginner' && avyM + unknownM > 0) continue
     const aApp = await analyseRoute(approach.path, alpha, climbRate, descentRate)
     const approachH = pathUp(aApp, climbRate)
     const faceSkiH = (face.lengthM / 1000 + face.vertM / 100) / descentRate
@@ -434,11 +436,12 @@ async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: n
     const notes: string[] = []
     let score = b.score + 25 - laps
     if (avyM > 0) { score -= 60 + avyM / 5; notes.push(`${Math.round(avyM * FT)} ft in avalanche terrain.`) }
+    if (unknownM > 0) { score -= 60 + unknownM / 5; notes.push(`Avalanche data didn’t load for ${Math.round(unknownM * FT)} ft.`) }
     if (runM > 0) { score -= 20 + runM / 15; notes.push(`${Math.round(runM * FT)} ft passes below avalanche terrain (runout).`) }
     if (r.targetHours && totalH > r.targetHours * 1.6) score -= (totalH - r.targetHours) * 10
     let align: Alignment | undefined
     if (fc) {
-      align = alignRoute(fc, a.samples, [...aFace.samples, ...[...aExit.samples].reverse()], { faceAspect: face.aspect, faceMaxSlope: face.maxSlope, runoutM: runM })
+      align = alignRoute(fc, a.samples, [...aFace.samples, ...[...aExit.samples].reverse()], { faceAspect: face.aspect, faceMaxSlope: face.maxSlope, runoutM: runM, unknownM })
       if (align.faceBad) continue // this face is on one of today's problem slopes: try the next
       score -= align.penalty
     }

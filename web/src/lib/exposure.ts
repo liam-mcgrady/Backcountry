@@ -5,14 +5,14 @@ import { addProtocol } from 'maplibre-gl'
 import ExposureWorker from './exposure.worker.ts?worker'
 import type { AutoRouteRequest, AutoRouteResult } from './autoroute'
 import type { DescentRequest, DescentResult } from './descent'
+import type { ExposureClass } from './exposureClass'
 
 export const EXPOSURE_MIN_ZOOM = 11
 export const EXPOSURE_CLASSES = [
   { cls: 2, label: 'Avalanche terrain (≈30°+)', css: 'rgb(214,25,40)' },
   { cls: 1, label: 'Exposed: runout below avalanche terrain', css: 'repeating-linear-gradient(135deg, rgb(255,140,0) 0 3px, rgba(255,140,0,.3) 3px 7px)' },
+  { cls: 3, label: 'No data: not checked, don’t assume it’s clear', css: 'repeating-linear-gradient(135deg, rgb(71,85,105) 0 3px, rgba(71,85,105,.3) 3px 7px)' },
 ] as const
-
-export type ExposureClass = 0 | 1 | 2
 
 /** Runout reach presets (alpha angle, degrees). */
 export const RUNOUT_PRESETS = [
@@ -37,7 +37,7 @@ function call<T>(msg: Record<string, unknown>): Promise<T> {
       if (!p) return
       pending.delete(id)
       if (error) p.reject(new Error(error))
-      else p.resolve('bitmap' in rest ? rest.bitmap : 'result' in rest ? rest.result : rest.cls)
+      else p.resolve('result' in rest ? rest.result : rest.cls)
     }
   }
   const id = nextId++
@@ -53,7 +53,9 @@ export function registerExposureProtocol() {
   registered = true
   addProtocol('exposure', async (params) => {
     const [alpha, z, x, y] = params.url.split('://')[1].split('/').map(Number)
-    return { data: await call<ImageBitmap>({ kind: 'tile', alpha, z, x, y }) }
+    const { bitmap, incomplete } = await call<{ bitmap: ImageBitmap; incomplete: boolean }>({ kind: 'tile', alpha, z, x, y })
+    // A tile drawn with missing elevation expires, so the map redraws it when the data can load.
+    return incomplete ? { data: bitmap, expires: new Date(Date.now() + 30_000) } : { data: bitmap }
   })
 }
 
@@ -70,7 +72,9 @@ export function exposureForPoints(alpha: number, pts: { lng: number; lat: number
 }
 
 export function exposureText(c: ExposureClass) {
-  return c === 2
+  return c === 3
+    ? '<span class="tag gray">No avalanche data here: don’t assume it’s clear</span>'
+    : c === 2
     ? '<span class="tag red">In avalanche terrain</span>'
     : c === 1
       ? '<span class="tag orange">Exposed: below avalanche terrain</span>'

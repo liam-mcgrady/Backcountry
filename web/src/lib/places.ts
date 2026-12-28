@@ -4,6 +4,7 @@
 // request a second, so it only runs when the user presses Search.
 
 import { ZONES, planDownload, type BBox, type DownloadPlan } from './offline'
+import { EXPOSURE_UNKNOWN } from './exposureClass'
 
 export type Place = {
   name: string
@@ -168,12 +169,17 @@ export function pointsAround(p: { lng: number; lat: number }): [number, number][
   return out
 }
 
-/** What the terrain model says about a pin and its surroundings; 0 clear, 1 runout, 2 avalanche terrain. */
+/** What the terrain model says about a pin and its surroundings; 0 clear, 1 runout, 2 avalanche terrain, 3 unknown. */
 export function exposureSummary(classes: number[]): string {
-  const [pin, ...near] = classes, worst = Math.max(0, ...near)
+  const [pin, ...near] = classes, worst = Math.max(0, ...near.filter((c) => c !== EXPOSURE_UNKNOWN))
+  const nearby = `there is ${worst === 2 ? 'avalanche terrain' : 'a runout'} within 650 ft`
+  if (pin === EXPOSURE_UNKNOWN) return `avalanche data didn’t load for the pin, so don’t assume it’s clear${worst ? `; ${nearby}` : ''}`
+  const missing = near.includes(EXPOSURE_UNKNOWN)
+  if (missing && !pin && !worst) return 'part of the avalanche data within 650 ft didn’t load, so don’t assume it’s clear'
+  const gap = missing ? '; part of the data nearby didn’t load' : ''
   const at = ['the pin itself is clear', 'the pin is in a runout, below avalanche terrain', 'the pin is in avalanche terrain'][pin]
-  if (pin >= worst) return pin ? at : 'no avalanche terrain or runouts within 650 ft'
-  return `${at}, but there is ${worst === 2 ? 'avalanche terrain' : 'a runout'} within 650 ft`
+  if (pin >= worst) return pin ? at + gap : 'no avalanche terrain or runouts within 650 ft'
+  return `${at}, but ${nearby}${gap}`
 }
 
 /** Everything for an area: satellite, topo (contours and names) and elevation, each tile once. */

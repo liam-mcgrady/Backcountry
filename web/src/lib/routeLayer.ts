@@ -36,7 +36,7 @@ export function addRouteLayer(map: MlMap) {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 6.5, 17, 10],
-      'line-color': ['match', ['get', 'cls'], 2, EXPOSURE_LINE_COLORS[2], 1, EXPOSURE_LINE_COLORS[1], 0, EXPOSURE_LINE_COLORS[0], '#2563eb'],
+      'line-color': ['match', ['get', 'cls'], 2, EXPOSURE_LINE_COLORS[2], 1, EXPOSURE_LINE_COLORS[1], 0, EXPOSURE_LINE_COLORS[0], 3, EXPOSURE_LINE_COLORS[3], '#2563eb'],
     },
   })
   map.addLayer({
@@ -45,7 +45,7 @@ export function addRouteLayer(map: MlMap) {
     paint: {
       'line-dasharray': [1.6, 1.1],
       'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 6.5, 17, 10],
-      'line-color': ['match', ['get', 'cls'], 2, EXPOSURE_LINE_COLORS[2], 1, EXPOSURE_LINE_COLORS[1], 0, EXPOSURE_LINE_COLORS[0], '#2563eb'],
+      'line-color': ['match', ['get', 'cls'], 2, EXPOSURE_LINE_COLORS[2], 1, EXPOSURE_LINE_COLORS[1], 0, EXPOSURE_LINE_COLORS[0], 3, EXPOSURE_LINE_COLORS[3], '#2563eb'],
     },
   })
   // Skin / Ski labels along each leg.

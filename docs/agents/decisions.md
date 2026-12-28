@@ -3,6 +3,12 @@
 Choices that later agents must respect, newest first. Three to six lines each. Leave out routine
 work, and anything private: this repository is public.
 
+## 2026-12-28: Missing avalanche data is shown as unknown
+
+When elevation data doesn't load, exposure is class 3, "unknown" (`web/src/lib/exposureClass.ts`), never 0.
+Show it in gray with words that say it wasn't checked. Routing, ranking and face finding avoid it like
+avalanche terrain. Any new code that reads exposure must handle class 3. Liam asked for this in #12.
+
 ## 2026-12-25: Start with two agents
 
 Copilot reviews this repository on weeknights and files issues. Claude Code works on them during the

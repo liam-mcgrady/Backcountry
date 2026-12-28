@@ -7,6 +7,7 @@
 // "time to finish" match the plan.
 import { phasesOf, type PlannedRoute, type RouteAnalysis, type RouteSample } from './route'
 import { routeEnds } from './routeLayer'
+import { EXPOSURE_UNKNOWN } from './exposureClass'
 import { aspectName } from './terrain'
 import { PROBLEM_NAMES, problemsAt, type AvyForecast, type ProblemKind } from './avyforecast'
 
@@ -57,6 +58,8 @@ export function coursePoints(a: RouteAnalysis, fc: AvyForecast | null): CoursePo
     const notes: string[] = []
     if (inTerrain) notes.push(`Avalanche terrain ahead: about ${lenFt} ft, up to ${maxS}°, facing ${asp}.`)
     else if (part.some((x) => x.exposure === 1)) notes.push(`Below steeper slopes for about ${lenFt} ft: keep moving, spread out, don't stop.`)
+    const unknown = part.some((x) => x.exposure === EXPOSURE_UNKNOWN)
+    if (unknown) notes.push(`Avalanche data didn't load for part of this stretch (about ${lenFt} ft): not checked, don't assume it's clear.`)
     if (kinds.length) {
       // Each problem with the aspects of this stretch it applies to.
       const per = kinds.map((k) => {
@@ -68,7 +71,7 @@ export function coursePoints(a: RouteAnalysis, fc: AvyForecast | null): CoursePo
     }
     if (inTerrain || kinds.length) notes.push('One at a time; regroup somewhere safe after.')
     pts.push({
-      name: (inTerrain ? `AVY ${maxS} ${asp}` : kinds.length ? SHORT[kinds[0]] : 'RUNOUT').slice(0, 10),
+      name: (inTerrain ? `AVY ${maxS} ${asp}` : kinds.length ? SHORT[kinds[0]] : unknown ? 'NO AVYDATA' : 'RUNOUT').slice(0, 10),
       type: 'Danger', sample: s[i], notes: notes.join(' '),
     })
   }

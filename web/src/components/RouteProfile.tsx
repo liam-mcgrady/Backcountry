@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { RouteSample } from '../lib/route'
 import { slopeColorCss } from '../lib/route'
+import { EXPOSURE_NAMES } from '../lib/exposureClass'
 import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 
 const FT = 3.28084
@@ -87,6 +88,6 @@ export function RouteProfile({ samples, cursor, onCursor }: {
 
 export function sampleReadout(s: RouteSample | null) {
   if (!s) return null
-  const exp = ['clear of avalanche terrain', 'below avalanche terrain', 'in avalanche terrain'][s.exposure]
+  const exp = EXPOSURE_NAMES[s.exposure]
   return `${(s.d / MI).toFixed(2)} mi · ${s.ele != null ? Math.round(s.ele * FT).toLocaleString() + '′' : '–'}${s.slope != null ? ` · ${s.slope.toFixed(0)}°` : ''} · ${exp}`
 }
