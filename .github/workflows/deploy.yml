@@ -24,6 +24,9 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      # Two pull requests can each pass alone and still break together, so check main itself.
+      - run: npm run lint
+      - run: npm test
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/

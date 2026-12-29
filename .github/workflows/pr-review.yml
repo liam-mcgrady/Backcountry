@@ -1,0 +1,76 @@
+# Copilot reviews each pull request once, when it opens or leaves draft, and posts one comment-only review.
+# This uses Copilot CLI because GitHub's built-in Copilot review failed on every pull request for lack of quota.
+name: Pull request review
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+permissions: {}
+
+jobs:
+  review:
+    # Pull requests from forks don't get the Copilot token, so they are skipped.
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      answer: ${{ steps.copilot.outputs.answer }}
+    steps:
+      # The merge commit: its first parent is the base branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      # Large generated data files are only listed by name. The forecast is small and safety-critical, so it's shown.
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          {
+            printf '# Pull request\n\n%s\n\n# Files changed\n\n' "$TITLE"
+            git diff --stat=200 HEAD^1 HEAD
+            printf '\n# Diff\n\n'
+            git diff HEAD^1 HEAD -- web/public/data/forecast.json
+            git diff HEAD^1 HEAD -- . ':(exclude)*package-lock.json' ':(exclude)web/public/data/*' | head -c 200000
+          } > review-context.md
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global --ignore-scripts @github/copilot@1.0.129
+      # Copilot can only read files: no shell, no edits, no web access and no GitHub tools.
+      - id: copilot
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        run: |
+          copilot --prompt "$(cat .github/nightly-review/pr-prompt.md)" \
+            --model auto \
+            --max-ai-credits 30 \
+            --available-tools view,grep,glob \
+            --disable-builtin-mcps \
+            --no-ask-user > answer.md
+          cat answer.md >> "$GITHUB_STEP_SUMMARY"
+          marker="answer-$(openssl rand -hex 16)"
+          { echo "answer<<$marker"; cat answer.md; echo; echo "$marker"; } >> "$GITHUB_OUTPUT"
+
+  post:
+    needs: review
+    if: needs.review.outputs.answer != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ANSWER: ${{ needs.review.outputs.answer }}
+        with:
+          script: |
+            await require('./.github/nightly-review/post-review.cjs')({
+              github, context, core, answer: process.env.ANSWER,
+            })

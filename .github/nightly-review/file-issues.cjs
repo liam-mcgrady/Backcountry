@@ -23,7 +23,7 @@ function toIssue(f) {
       `### How to reproduce\n\n${text(f.reproduce, 3000)}`,
       `### Done when\n\n${text(f.done_when, 1500)}`,
       `### Files likely touched\n\n${files.join('\n') || '- Not given'}`,
-      "_Filed by Copilot's nightly review._",
+      "_Filed by Copilot's daily review. Claude Code checks it before changing anything._",
     ].join('\n\n'),
   }
 }
@@ -41,7 +41,8 @@ module.exports = async ({ github, context, core, answer }) => {
     const { data } = await github.rest.issues.create({ owner, repo, ...issue })
     core.notice(`Filed issue ${data.number}: ${issue.title}`)
   }
-  if (!findings.length) core.notice('Nothing worth filing tonight.')
+  if (!findings.length) core.notice('Nothing worth filing today.')
 }
 module.exports.parse = parse
+module.exports.text = text
 module.exports.toIssue = toIssue

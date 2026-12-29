@@ -1,10 +1,9 @@
-# Copilot reviews one area of the app on weeknights and files issues for Claude Code.
+# Copilot reviews one area of the app and files issues for Claude Code. Claude Code's daily run starts it
+# and then works on what it finds. There is no schedule here because GitHub can start scheduled runs hours late.
 # This runs Copilot CLI directly because GitHub Agentic Workflows doesn't support Copilot plans that
 # only offer automatic model selection: https://github.com/github/gh-aw/issues/87109
-name: Nightly review
+name: Daily review
 on:
-  schedule:
-    - cron: "23 9 * * 1-5"
   workflow_dispatch:
 concurrency:
   group: nightly-review
