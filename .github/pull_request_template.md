@@ -6,6 +6,11 @@ Closes #
 
 <!-- One to three plain sentences: what the app or automation does now, and what it did before. -->
 
+## Screenshots
+
+<!-- Real screenshots of the running app: before and after for a fix, each new screen for a feature.
+     See "Pull requests" in AGENTS.md. Write "Nothing visible changes" if so. -->
+
 ## What to check before merging
 
 <!-- The decisions only Liam can make, and anything you're unsure of. Say "Nothing in particular" if so. -->
@@ -13,7 +18,7 @@ Closes #
 ## The actual wording and numbers
 
 <!-- Quote every changed word, list and number that people will see or agents will follow, old and new.
-     Put long parts in <details> blocks. Add screenshots for visual changes. Write "None" if nothing applies. -->
+     Put long parts in <details> blocks. Write "None" if nothing applies. -->
 
 ## Tested
 
