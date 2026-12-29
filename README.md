@@ -65,6 +65,8 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
 - **Safety check-in**: trip plan and gear check for your contacts, a calendar overdue alert on
   their phone, daylight warning, and during the trip: turnaround countdown, "I'm out safe",
   text-my-location, call 911. Setup checklist for iPhone satellite SOS, Find My and Garmin.
+- **Avalanche rescue guide** (SOS button): a burial clock and one step at a time from scene safety to
+  first aid, in large type, fully offline. It survives a reload and has a practice mode for beacon drills.
 - **Learn**: an evidence-based curriculum with quizzes and field drills. "Before your first
   tour" is complete; later tracks are outlines for now.
 

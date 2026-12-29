@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Phone, MessageSquareText, Satellite, Plus, Trash2 } from 'lucide-react'
 import { Sheet } from './Sheet'
+import { RescueGuide } from './RescueGuide'
+import { loadRescue, saveRescue, type Rescue } from '../lib/rescue'
 import { PRESETS, ddm, latestTrip, loadSosContacts, presetMessage, saveSosContacts, type Fix } from '../lib/sos'
 import { smsLink, type Contact } from '../lib/trip'
 import { queryPoint } from '../lib/terrain'
@@ -10,6 +12,7 @@ export function SosSheet({ onClose }: { onClose: () => void }) {
   const [gpsErr, setGpsErr] = useState('')
   const [contacts, setContacts] = useState<Contact[]>(loadSosContacts)
   const [editing, setEditing] = useState(false)
+  const [rescue, setRescue] = useState<Rescue | null>(loadRescue)
   const trip = latestTrip()
 
   // Keep a live, high-accuracy fix while the sheet is open (GPS works with no cell signal).
@@ -31,6 +34,19 @@ export function SosSheet({ onClose }: { onClose: () => void }) {
   const phones = contacts.map((c) => c.phone).filter(Boolean)
   const setC = (next: Contact[]) => { setContacts(next); saveSosContacts(next) }
 
+  const startRescue = (practice: boolean) => {
+    const r: Rescue = { startedAt: Date.now(), step: 0, clearedAt: null, practice }
+    saveRescue(r); setRescue(r)
+  }
+
+  if (rescue) {
+    return (
+      <Sheet title={rescue.practice ? 'Rescue practice' : 'Avalanche rescue'} onClose={onClose}>
+        <RescueGuide rescue={rescue} onChange={setRescue} phones={phones} locationText={presetMessage('', fix, trip).trim()} />
+      </Sheet>
+    )
+  }
+
   return (
     <Sheet title="Emergency" onClose={onClose}>
       <a className="sos-call" href="tel:911"><Phone size={22} /> Call 911</a>
@@ -38,6 +54,12 @@ export function SosSheet({ onClose }: { onClose: () => void }) {
         <Satellite size={14} /> <b>No signal?</b> Call 911 anyway. On iPhone 14 or later your phone offers
         <b> Emergency SOS via satellite</b> and walks you through pointing at the sky. Dispatch sends county search and rescue.
       </p>
+
+      <button className="rescue-start" onClick={() => startRescue(false)}>
+        <b>Someone is buried in an avalanche</b>
+        <span>Start the clock and go step by step. Works with no signal.</span>
+      </button>
+      <button className="link" onClick={() => startRescue(true)}>Practice a rescue</button>
 
       <div className="sos-fix">
         <span className="muted small">Your position, to read to dispatch</span>
