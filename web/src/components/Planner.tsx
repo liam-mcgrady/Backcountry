@@ -10,7 +10,7 @@ import {
   type LngLat, type PlannedRoute, type RouteAnalysis, type RouteSample,
 } from '../lib/route'
 import { setRouteCursor, setRouteLine, setRoutePick } from '../lib/routeLayer'
-import { PROBLEM_NAMES, alignRoute, loadForecast, problemsAt, type AvyForecast } from '../lib/avyforecast'
+import { PROBLEM_NAMES, RATING_NAMES, alignRoute, loadForecast, problemsAt, type AvyForecast } from '../lib/avyforecast'
 import { forecastForRoute, getZones, refreshZones, subscribeZones } from '../lib/dangerZones'
 import { ZoneForecast } from './ZoneForecast'
 import { findRoute } from '../lib/exposure'
@@ -375,10 +375,12 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
             {here && here.kind !== 'home' ? <ZoneForecast r={here} /> : <ForecastCard fc={fc} onChange={setFc} />}
             {fc && (() => {
               const al = alignRoute(fc, a.samples, a.samples, { runoutM: a.exposedM, unknownM: a.unknownM })
+              // The first line states one rating for the whole route, which isn't true when part of it has none.
+              if (here?.partial) al.lines[0] = { level: 'warn', text: `Highest rating on this route: ${RATING_NAMES[fc.overall]}. Part of the route has no rating, so don’t assume it’s the same there.` }
               const onProblem = a.samples.filter((x, i) => i > 0 && problemsAt(fc, x).length)
               return (
                 <div className="fc-check">
-                  {fc.problems.some((p) => p.kind !== 'unknown') && (
+                  {fc.problems.some((p) => p.kind !== 'unknown') && (onProblem.length > 0 || !fc.problems.some((p) => p.kind === 'unknown')) && (
                     <div className={`flag ${onProblem.length || a.samples.some((x) => x.slope == null) ? 'warn' : 'info'}`}>
                       {onProblem.length
                         ? `About ${Math.round(onProblem.length * 20 * FT).toLocaleString()} ft of this route (up or down) crosses slopes on today’s problem aspects and elevations. Those pitches are marked ⚑ above: tap one to see it.`

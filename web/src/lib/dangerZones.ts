@@ -147,6 +147,8 @@ export type RouteForecast = {
   zones: Zone[]
   /** Part of the route is in no forecast zone. */
   outside: boolean
+  /** Part of the route has no current rating, so no rating may be stated for the whole route. */
+  partial: boolean
 }
 
 /**
@@ -157,7 +159,7 @@ export function forecastForRoute(fc: AvyForecast | null, samples: Pick<RouteSamp
   if (!set) {
     const [w, s, e, n] = HOME_BOX
     const near = samples.every((p) => p.lng > w && p.lng < e && p.lat > s && p.lat < n)
-    return { kind: near ? 'home' : 'unknown', fc: near ? fc : null, zones: [], outside: false }
+    return { kind: near ? 'home' : 'unknown', fc: near ? fc : null, zones: [], outside: false, partial: !near }
   }
   const zones: Zone[] = []
   let outside = false
@@ -166,13 +168,15 @@ export function forecastForRoute(fc: AvyForecast | null, samples: Pick<RouteSamp
     if (!z) outside = true
     else if (!zones.includes(z)) zones.push(z)
   }
-  if (!outside && zones.length && zones.every(isHome)) return { kind: 'home', fc, zones, outside }
+  if (!outside && zones.length && zones.every(isHome)) return { kind: 'home', fc, zones, outside, partial: false }
   const base = zones.some(isHome) ? fc : null
   const rated = zones.map((z) => currentRating(z, now).rating).filter((r) => r != null)
-  if (!base && !rated.length) return { kind: 'other', fc: null, zones, outside }
+  // The Salt Lake part counts as rated when its detailed forecast is loaded.
+  const partial = outside || zones.some((z) => currentRating(z, now).rating == null && !(isHome(z) && base))
+  if (!base && !rated.length) return { kind: 'other', fc: null, zones, outside, partial }
   const overall = Math.max(base?.overall ?? 0, ...rated) as Rating
   return {
-    kind: 'other', zones, outside,
+    kind: 'other', zones, outside, partial,
     fc: {
       date: base?.date ?? now.toLocaleDateString('en-CA'), source: base?.source ?? 'nac', issued: base?.issued, official: base?.official,
       overall, bands: (base?.bands ?? []).map((b) => ({ ...b, rating: Math.max(b.rating, overall) as Rating })),

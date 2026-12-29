@@ -72,6 +72,14 @@ describe('forecast for a route', () => {
     const s = [0, 1].map((i) => ({ lng: -111.65, lat: 40.55, d: i * 100, ele: 2800, slope: 32, aspect: 180 })) as never
     expect(alignRoute(r.fc!, s, s, { runoutM: 0, unknownM: 0 }).lines.some((l) => l.level === 'stop')).toBe(true)
   })
+  it('marks a route that is only partly rated', () => {
+    const inSlc = at(-111.65, 40.65)
+    expect(forecastForRoute(home, [inSlc, at(-90, 30)], set, NOW).partial).toBe(true) // no zone
+    expect(forecastForRoute(home, [inSlc, at(-108.95, 37.05)], set, NOW).partial).toBe(true) // no rating
+    expect(forecastForRoute(home, [inSlc, at(-105.95, 39.05)], set, NOW).partial).toBe(true) // expired
+    expect(forecastForRoute(home, [inSlc, at(-111.65, 40.55)], set, NOW).partial).toBe(false)
+    expect(forecastForRoute(home, [inSlc], set, NOW).partial).toBe(false)
+  })
   it('without zone outlines, trusts the Salt Lake forecast only near Salt Lake', () => {
     expect(forecastForRoute(home, [at(-111.65, 40.65)], null).fc).toBe(home)
     expect(forecastForRoute(home, [at(-106, 39)], null)).toMatchObject({ kind: 'unknown', fc: null })
