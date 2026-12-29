@@ -22,8 +22,8 @@ export type Zone = {
   /** ISO times the rating covers. */
   start: string | null
   end: string | null
-  /** A warning, watch or special notice is out. */
-  notice: boolean
+  /** 'warning', 'watch' or another notice the center has out. */
+  notice: string | null
   polys: Ring[][]
 }
 export type ZoneSet = { at: string; zones: Zone[] }
@@ -46,7 +46,7 @@ export function parseZones(j: unknown, at: string): ZoneSet {
         link: https(p.link) ?? https(p.center_link), tz: String(p.timezone || 'America/Denver'), offSeason: p.off_season === true,
         rating: Number.isInteger(lvl) && lvl >= 1 && lvl <= 5 ? ((lvl - 1) as Rating) : null,
         start: iso(p.start_date), end: iso(p.end_date),
-        notice: !!(p.warning as { product?: unknown } | null)?.product,
+        notice: String((p.warning as { product?: unknown } | null)?.product ?? '') || null,
         polys: polys.map((rings) => rings.map(round)),
       }
     }),
@@ -116,7 +116,7 @@ export function zoneText(z: Zone, now = new Date()) {
     head: c.rating != null ? `${RATING_NAMES[c.rating]} avalanche danger (${c.rating + 1} of 5)` : c.why === 'expired' ? 'The last avalanche rating has expired' : 'No avalanche rating right now',
     where: `${zoneName(z)}${c.rating != null ? `. Valid until ${when(z.end!, z.tz)}` : ''}`,
     note: c.rating == null ? 'No rating doesn’t mean it’s safe.' : '',
-    notice: z.notice ? 'An avalanche warning, watch or special notice is out. Read the forecast.' : '',
+    notice: !z.notice ? '' : z.notice === 'warning' || z.notice === 'watch' ? `Avalanche ${z.notice} in effect. Read the forecast.` : 'The avalanche center has a special notice out. Read the forecast.',
   }
 }
 

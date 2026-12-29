@@ -44,7 +44,7 @@ describe('zones', () => {
   it('escapes feed text and drops unsafe links', () => {
     const h = dangerHTML(set, [-119.95, 45.05], NOW)
     expect(h).not.toContain('<img'); expect(h).not.toContain('javascript:')
-    expect(h).toContain('warning, watch or special notice')
+    expect(h).toContain('Avalanche warning in effect. Read the forecast.')
   })
   it('says so when ratings never loaded', () => {
     expect(dangerHTML(null, [0, 0])).toContain('didn’t load')
