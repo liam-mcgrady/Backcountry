@@ -24,6 +24,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      # Large generated data files are only listed by name. The forecast is small and safety-critical, so it's shown.
       - env:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
@@ -31,6 +32,7 @@ jobs:
             printf '# Pull request\n\n%s\n\n# Files changed\n\n' "$TITLE"
             git diff --stat=200 HEAD^1 HEAD
             printf '\n# Diff\n\n'
+            git diff HEAD^1 HEAD -- web/public/data/forecast.json
             git diff HEAD^1 HEAD -- . ':(exclude)*package-lock.json' ':(exclude)web/public/data/*' | head -c 200000
           } > review-context.md
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
