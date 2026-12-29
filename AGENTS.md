@@ -21,7 +21,8 @@ same claim rule.
 
 ## The daily run
 
-The same steps every day, weekends included, at 12:19 PM in Denver:
+The same steps every day, weekends included. The run starts at 6:39 AM in Denver, so pull requests are ready
+for Liam to review by about 7:00 AM:
 
 1. Claude Code starts Copilot's review (`.github/workflows/nightly-review.yml`) and waits for it.
 2. Claude Code sorts the open issues that have no `agent:` label and were filed by Liam, Copilot's review or
