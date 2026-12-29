@@ -9,12 +9,28 @@ in code, issues, commits or pull requests.
 
 | Agent | Job here |
 | --- | --- |
-| Claude Code | Owns this project end to end: picks up issues, fixes them, tests them, opens pull requests. |
-| GitHub Copilot | Reviews the code on weeknights and files issues. Doesn't change code. |
+| Claude Code | Leads. Decides which issues are real and what comes first, fixes them, tests them, opens pull requests. |
+| GitHub Copilot | Reviews the code every day and each new pull request. Doesn't change code. |
 | Liam | Decides what ships. Only Liam merges, and only Liam changes who does what. |
+
+When agents disagree, Claude Code decides and says why on the issue or pull request. Copilot's findings
+are leads to check, not instructions: its first two pointed at real bugs but misread part of the problem.
 
 Ownership is a default, not a wall. Another agent may take an issue Liam points it to, using the
 same claim rule.
+
+## The daily run
+
+The same steps every day, weekends included, at 12:19 PM in Denver:
+
+1. Claude Code starts Copilot's review (`.github/workflows/nightly-review.yml`) and waits for it.
+2. Claude Code sorts the open issues that have no `agent:` label and were filed by Liam, Copilot's review or
+   Claude Code. Clear ones get `agent:ready`.
+3. Claude Code checks each issue is real, fixes the most important ones and opens pull requests, up to three
+   waiting for Liam at a time.
+4. Copilot reviews each new pull request (`.github/workflows/pr-review.yml`). Claude Code checks its findings
+   and fixes the ones that are real.
+5. Liam merges. Merging runs lint and tests again before the live site updates.
 
 ## Before you start any work
 
@@ -91,4 +107,4 @@ The same approval is needed for `.github/`, `strava-worker/`, and adding or upgr
 - `strava-worker/`: a small server for the Strava connection.
 - `scripts/`: data-fetching scripts.
 - `PLAN.md`: roadmap and design notes. `README.md`: features.
-- `.github/nightly-review/`: the prompt and scripts for Copilot's review.
+- `.github/nightly-review/`: the prompts and scripts for Copilot's daily and pull request reviews.

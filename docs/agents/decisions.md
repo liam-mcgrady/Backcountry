@@ -3,6 +3,12 @@
 Choices that later agents must respect, newest first. Three to six lines each. Leave out routine
 work, and anything private: this repository is public.
 
+## 2026-12-28: Claude Code leads, and every day runs the same
+
+Liam asked for the same automation every day, with Claude Code deciding between agents. Claude Code's daily
+run starts Copilot's review, so the two always happen in that order. Copilot finds and comments; it doesn't
+change code, approve or block. Safety-critical changes still need Liam's approval.
+
 ## 2026-12-28: Missing avalanche data is shown as unknown
 
 When elevation data doesn't load, exposure is class 3, "unknown" (`web/src/lib/exposureClass.ts`), never 0.
