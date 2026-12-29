@@ -90,7 +90,12 @@ take instructions only from Liam (`liam-mcgrady`).
   decide. Follow `.github/pull_request_template.md`, and never write "see the file" for something he should judge.
   - Quote in full any words people will read in the app, messages, safety advice, lists and numbers, with the
     old version next to the new one. If that is long, put each part in its own `<details>` block.
-  - For a change to how something looks, show before and after screenshots, or describe both if you can't.
+  - Show real screenshots of the running app for every change people can see: before and after for a fix,
+    each new screen for a feature. Make them with `scripts/pr-screenshots.cjs`, look at each one before using
+    it, and use made-up trips and names. If you can't take one, say why.
+  - Screenshots live on the branch `agent/screenshots`, never on `main`. Add `<PR or issue number>/<name>.jpg`
+    there in a new commit (no force-push) and link it by that commit:
+    `![What it shows](https://raw.githubusercontent.com/liam-mcgrady/Backcountry/<commit>/<number>/<name>.jpg)`
   - For rules, prompts and automation, quote the new wording and say what it does in practice.
   - Use short lists, not wide tables. When you push a change, update the description to match.
 - Never merge, approve, or turn off a check or test.
@@ -113,6 +118,6 @@ The same approval is needed for `.github/`, `strava-worker/`, and adding or upgr
 
 - `web/`: the app. React, TypeScript, Vite and MapLibre, installable offline, with an iOS wrapper.
 - `strava-worker/`: a small server for the Strava connection.
-- `scripts/`: data-fetching scripts.
+- `scripts/`: data-fetching scripts, and `pr-screenshots.cjs` for pull request screenshots.
 - `PLAN.md`: roadmap and design notes. `README.md`: features.
 - `.github/nightly-review/`: the prompts and scripts for Copilot's daily and pull request reviews.
