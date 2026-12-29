@@ -685,8 +685,19 @@ function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getV
     const plan = planDownload(bbox, offlineBase.id)
     setStatus(`Downloading ${name} (${plan.urls.length.toLocaleString()} tiles)…`)
     setProgress({ done: 0, total: plan.urls.length, failed: 0 })
-    const r = await runDownload(plan, (done, total, failed) => setProgress({ done, total, failed }), ac.signal)
-    setStatus(ac.signal.aborted ? 'Cancelled.' : `${name} saved for offline${r.failed ? ` (${r.failed} tiles failed — try again)` : ''}.`)
+    // Starting another area cancels this download, and then the panel belongs to the new one.
+    const current = () => abortRef.current === ac
+    try {
+      const r = await runDownload(plan, (done, total, failed) => { if (current() && !ac.signal.aborted) setProgress({ done, total, failed }) }, ac.signal)
+      if (!current()) return
+      setStatus(ac.signal.aborted ? 'Cancelled.' : `${name} saved for offline${r.failed ? ` (${r.failed} tiles failed — try again)` : ''}.`)
+      if (ac.signal.aborted) setProgress(null)
+    } catch (e) {
+      if (!current()) return
+      setProgress(null)
+      // Clearing offline data stops the download and shows its own message.
+      if ((e as Error).name !== 'AbortError') setStatus(`${name} wasn't saved: ${(e as Error).message}`)
+    }
     refreshUsage()
   }
 
