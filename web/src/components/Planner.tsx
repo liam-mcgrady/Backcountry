@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap } from 'maplibre-gl'
 import { Download, Film, Watch, Pencil, Play, Plus, Route as RouteIcon, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
@@ -10,7 +10,9 @@ import {
   type LngLat, type PlannedRoute, type RouteAnalysis, type RouteSample,
 } from '../lib/route'
 import { setRouteCursor, setRouteLine, setRoutePick } from '../lib/routeLayer'
-import { PROBLEM_NAMES, alignRoute, loadForecast, problemsAt, type AvyForecast } from '../lib/avyforecast'
+import { PROBLEM_NAMES, RATING_NAMES, alignRoute, loadForecast, problemsAt, type AvyForecast } from '../lib/avyforecast'
+import { forecastForRoute, getZones, refreshZones, subscribeZones } from '../lib/dangerZones'
+import { ZoneForecast } from './ZoneForecast'
 import { findRoute } from '../lib/exposure'
 import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import { ASPECTS } from '../lib/terrain'
@@ -75,8 +77,13 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
   // Opened from a fly-over link: play the fly-through once the route is analysed.
   const flyOnLoad = useRef<string | null>(null)
   // Today's avalanche forecast, to check the route against.
-  const [fc, setFc] = useState<AvyForecast | null | undefined>(undefined)
+  const [slcFc, setFc] = useState<AvyForecast | null | undefined>(undefined)
   useEffect(() => { loadForecast().then(setFc).catch(() => setFc(null)) }, [])
+  // That forecast is for the Salt Lake mountains; a route elsewhere gets its own zone's rating.
+  const zones = useSyncExternalStore(subscribeZones, getZones)
+  useEffect(() => { void refreshZones() }, [])
+  const here = useMemo(() => (analysis && slcFc !== undefined && zones !== undefined ? forecastForRoute(slcFc, analysis.samples, zones) : null), [analysis, slcFc, zones])
+  const fc = here ? here.fc : undefined
   useEffect(() => { setPicked(null); setRoutePick(map, null) }, [map, route?.id, mode])
   useEffect(() => () => setRoutePick(map, null), [map])
   const [msg, setMsg] = useState('')
@@ -365,13 +372,15 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
                 : <DescentList descents={descentsOf(a.samples)} picked={picked} onPick={pick} flag={flag} />
             })()}
             <h3>Today’s avalanche forecast vs this route</h3>
-            <ForecastCard fc={fc} onChange={setFc} />
+            {here && here.kind !== 'home' ? <ZoneForecast r={here} /> : <ForecastCard fc={fc} onChange={setFc} />}
             {fc && (() => {
               const al = alignRoute(fc, a.samples, a.samples, { runoutM: a.exposedM, unknownM: a.unknownM })
+              // The first line states one rating for the whole route, which isn't true when part of it has none.
+              if (here?.partial) al.lines[0] = { level: 'warn', text: `Highest rating on this route: ${RATING_NAMES[fc.overall]}. Part of the route has no rating, so don’t assume it’s the same there.` }
               const onProblem = a.samples.filter((x, i) => i > 0 && problemsAt(fc, x).length)
               return (
                 <div className="fc-check">
-                  {fc.problems.some((p) => p.kind !== 'unknown') && (
+                  {fc.problems.some((p) => p.kind !== 'unknown') && (onProblem.length > 0 || !fc.problems.some((p) => p.kind === 'unknown')) && (
                     <div className={`flag ${onProblem.length || a.samples.some((x) => x.slope == null) ? 'warn' : 'info'}`}>
                       {onProblem.length
                         ? `About ${Math.round(onProblem.length * 20 * FT).toLocaleString()} ft of this route (up or down) crosses slopes on today’s problem aspects and elevations. Those pitches are marked ⚑ above: tap one to see it.`

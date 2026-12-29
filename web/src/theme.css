@@ -445,3 +445,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .guide-pick button:not(.link) { padding: 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); text-align: left; font-weight: 600; }
 .guide-mini { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 .guide-mini.off { background: #d61928; color: #fff; border-radius: 8px; padding: 2px 6px; }
+
+/* Official avalanche danger, by forecast zone */
+.dz { border-radius: 8px; padding: 7px 9px; margin-bottom: 7px; font-size: 13px; line-height: 1.35; }
+.dz b { font-size: 14px; }
+.dz a { color: inherit; font-weight: 600; text-decoration: underline; display: inline-block; padding: 4px 0; }
+.app:has(.maplibregl-popup) .danger-legend:not(.inline) { opacity: 0; } /* its colors would show through the rating */
+.dz.none { background: #e5e7eb; color: #1a1a1a; }

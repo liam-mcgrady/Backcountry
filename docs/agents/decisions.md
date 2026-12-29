@@ -3,6 +3,12 @@
 Choices that later agents must respect, newest first. Three to six lines each. Leave out routine
 work, and anything private: this repository is public.
 
+## 2026-12-29: Each route gets its own zone's avalanche danger
+
+The detailed forecast (`avyforecast.ts`) is for the Salt Lake mountains only. `forecastForRoute` in
+`web/src/lib/dangerZones.ts` keeps it off routes elsewhere, which get their own zone's official rating with every
+slope of 25° or more counted as a possible problem. Never show an expired or missing rating as Low.
+
 ## 2026-12-28: Pull requests can be judged from a phone
 
 Liam reviews in the GitHub app and can't easily open files. The description itself shows the actual wording,
