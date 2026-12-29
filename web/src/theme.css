@@ -430,3 +430,18 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 /* Trip plan times: two rows of two, so every field fits on a phone */
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .grid2 input { width: 100%; min-width: 0; box-sizing: border-box; }
+
+/* Way back and route following, inside the recording card */
+.guide { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: #fef9c3; color: #3f3000; }
+.guide.off { background: #d61928; color: #fff; }
+.guide p { margin: 0; font-size: 13px; line-height: 1.35; }
+.guide-row { display: flex; align-items: center; gap: 12px; }
+.guide-row svg { flex: none; }
+.guide-row div { display: flex; flex-direction: column; }
+.guide-main { font-size: 19px; line-height: 1.2; }
+.guide .link { align-self: flex-start; color: inherit; font-weight: 700; padding: 8px 0 4px; }
+.guide-start svg { flex: none; }
+.guide-pick { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow: auto; }
+.guide-pick button:not(.link) { padding: 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); text-align: left; font-weight: 600; }
+.guide-mini { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.guide-mini.off { background: #d61928; color: #fff; border-radius: 8px; padding: 2px 6px; }

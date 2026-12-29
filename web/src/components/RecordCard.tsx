@@ -9,6 +9,7 @@ import { exposureAt } from '../lib/exposure'
 import { EXPOSURE_UNKNOWN, type ExposureClass } from '../lib/exposureClass'
 import { turnaroundDate, type TripPlan } from '../lib/trip'
 import { alertLevel, alertNoData, alertText, alertsEnabled, announce, setAlertsEnabled, subscribeAlerts, unlockAudio } from '../lib/alerts'
+import { GuideLine, GuidePanel, useGuide } from './GuidePanel'
 import { Volume2, VolumeX } from 'lucide-react'
 
 /** Avalanche alert status and controls. */
@@ -49,10 +50,12 @@ function clock(s: number) {
 }
 
 /** Live stats while recording, floating above the nav bar. */
-export function RecordCard({ map, alpha, trip, onFinished }: {
+export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
   map: MlMap
   alpha: number
   trip: TripPlan | null
+  /** Which way the phone points, degrees from true north, when it knows. */
+  getHeading: () => number | null
   onFinished: (t: Tour) => void
 }) {
   const rec = useRecorder()
@@ -62,6 +65,7 @@ export function RecordCard({ map, alpha, trip, onFinished }: {
   const [confirmStop, setConfirmStop] = useState(false)
   const [saving, setSaving] = useState('')
   const lastQuery = useRef(0)
+  const guide = useGuide(map, rec)
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
@@ -113,6 +117,7 @@ export function RecordCard({ map, alpha, trip, onFinished }: {
     return (
       <button className="reccard small" onClick={() => setSmall(false)}>
         <i className={paused ? 'dot paused' : 'dot'} /> {clock(s.elapsedS)} · {(s.distanceM / 1609.34).toFixed(2)} mi · {ft(s.ascentM).toLocaleString()}′ up
+        <GuideLine g={guide} getHeading={getHeading} />
       </button>
     )
   }
@@ -126,7 +131,8 @@ export function RecordCard({ map, alpha, trip, onFinished }: {
         </span>
         <button className="link" onClick={() => setSmall(true)} aria-label="Minimise">▾</button>
       </div>
-      <div className="rec-grid">
+      {/* On the way back, directions matter more than numbers; the folded card still has them. */}
+      {guide.guide?.kind !== 'back' && <div className="rec-grid">
         <div><b>{clock(s.elapsedS)}</b><span>time ({dur(s.movingS)} moving)</span></div>
         <div><b>{(s.distanceM / 1609.34).toFixed(2)}</b><span>miles</span></div>
         <div><b>{ft(s.ascentM).toLocaleString()}′</b><span>climbed</span></div>
@@ -136,8 +142,9 @@ export function RecordCard({ map, alpha, trip, onFinished }: {
           <span>{s.vertRate != null && (climbing || descending) ? 'ft / hour' : 'mph'}</span>
         </div>
         <div><b>{ft(s.descentM).toLocaleString()}′</b><span>descended</span></div>
-      </div>
+      </div>}
       <AlertBar />
+      <GuidePanel g={guide} rec={rec} getHeading={getHeading} />
       {here && (
         <div className={`rec-here ${EXPOSURE_TAG[here.cls].cls}`}>
           Here: <b>{here.slope.toFixed(0)}° {aspectName(here.aspect)}</b>

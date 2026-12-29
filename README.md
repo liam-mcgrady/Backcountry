@@ -58,6 +58,8 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
 ### In the field and after
 - **Live recording** with the phone's GPS: time, distance, climb/descent, elevation, speed or
   vertical rate, slope/aspect and avalanche exposure under you, turnaround countdown.
+- **Way back**: retraces your recorded track to the start with an arrow, distance and climb left. Or follow a
+  planned route. Either way, a spoken alert tells you when you've left the line. Needs GPS, not signal.
 - **Tours**: import a Garmin .FIT (or Garmin Connect's *Export Original* .zip) or a GPX.
   Climbs and runs, heart rate, profile, Munter pace, aspects skied, time in/below avalanche
   terrain, and a 3D fly-through.
