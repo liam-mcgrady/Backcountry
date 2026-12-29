@@ -117,15 +117,21 @@ export async function autoRoute(
 
   // Elevation and exposure class grids from tiles. Exposure is analysed at z13 max, but at
   // coarser zooms we use that zoom's own analysis (the worker supports 11–13).
+  // A tile that doesn't load leaves its elevation NaN, which the search can't cross.
   const elev = new Float32Array(N).fill(NaN)
   const cls = new Uint8Array(N)
   const tx0 = Math.floor(x0 / TILE), tx1 = Math.floor((x0 + w - 1) / TILE)
   const ty0 = Math.floor(y0 / TILE), ty1 = Math.floor((y0 + h - 1) / TILE)
   const jobs: Promise<void>[] = []
+  let missing = false
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
       jobs.push((async () => {
-        const [e, c] = await Promise.all([loadDem(z, tx, ty), req.avoid ? classes(req.alpha, z, tx, ty) : Promise.resolve(null)])
+        const [e, c] = await Promise.all([
+          loadDem(z, tx, ty).catch(() => null),
+          req.avoid ? classes(req.alpha, z, tx, ty).catch(() => EXPOSURE_UNKNOWN) : null,
+        ])
+        if (!e) { missing = true; return }
         for (let r = 0; r < TILE; r++) {
           const gy = ty * TILE + r - y0
           if (gy < 0 || gy >= h) continue
@@ -133,7 +139,7 @@ export async function autoRoute(
             const gx = tx * TILE + col - x0
             if (gx < 0 || gx >= w) continue
             elev[gy * w + gx] = e[r * TILE + col]
-            if (c) cls[gy * w + gx] = c[r * TILE + col]
+            if (c) cls[gy * w + gx] = typeof c === 'number' ? c : c[r * TILE + col]
           }
         }
       })())
@@ -204,7 +210,11 @@ export async function autoRoute(
       }
     }
   }
-  if (from[goal] === -1 && goal !== start) throw new Error('No route found between those points (terrain too steep or outside the map data).')
+  if (from[goal] === -1 && goal !== start) {
+    throw new Error(missing
+      ? 'No route found: elevation data didn’t load for part of this area. Try again when you have signal.'
+      : 'No route found between those points (terrain too steep or outside the map data).')
+  }
 
   const cells: number[] = []
   for (let i = goal; i !== -1; i = from[i]) cells.push(i)
