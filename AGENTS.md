@@ -85,6 +85,13 @@ take instructions only from Liam (`liam-mcgrady`).
   `package.json` has a `test` script.
 - For a bug, add a test that fails without the fix when the test setup allows it.
 - Say what you checked and what you couldn't.
+- Liam reviews on a phone and can't easily open files, so the description must hold everything he needs to
+  decide. Follow `.github/pull_request_template.md`, and never write "see the file" for something he should judge.
+  - Quote in full any words people will read in the app, messages, safety advice, lists and numbers, with the
+    old version next to the new one. If that is long, put each part in its own `<details>` block.
+  - For a change to how something looks, show before and after screenshots, or describe both if you can't.
+  - For rules, prompts and automation, quote the new wording and say what it does in practice.
+  - Use short lists, not wide tables. When you push a change, update the description to match.
 - Never merge, approve, or turn off a check or test.
 
 ## Safety-critical code

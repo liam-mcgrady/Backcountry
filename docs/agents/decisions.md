@@ -3,6 +3,11 @@
 Choices that later agents must respect, newest first. Three to six lines each. Leave out routine
 work, and anything private: this repository is public.
 
+## 2026-12-28: Pull requests can be judged from a phone
+
+Liam reviews in the GitHub app and can't easily open files. The description itself shows the actual wording,
+numbers and behavior that change, so he can decide without the diff. The rules are in `AGENTS.md`.
+
 ## 2026-12-28: Claude Code leads, and every day runs the same
 
 Liam asked for the same automation every day, with Claude Code deciding between agents. Claude Code's daily
