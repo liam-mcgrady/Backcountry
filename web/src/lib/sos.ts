@@ -5,6 +5,7 @@
 // satellite can send texts to contacts. So these presets open Messages / the dialer
 // with your exact position filled in, and iOS takes it from there.
 
+import { aWho, sportOf } from './sport'
 import { loadTrips, type Contact, type TripPlan } from './trip'
 
 const KEY = 'backcountry.sosContacts.v1'
@@ -35,22 +36,24 @@ export const PRESETS = [
   { id: 'ok', label: "I'm OK", tone: 'ok', text: "Checking in: I'm OK." },
   { id: 'late', label: 'Running late, all OK', tone: 'ok', text: "Running late but all OK. No need to worry yet." },
   { id: 'help', label: 'Need help, not an emergency', tone: 'warn', text: 'Need help, NOT an emergency (e.g. gear broke or need a pickup). Please call or text me back.' },
-  { id: 'sos', label: 'EMERGENCY: call 911 for me', tone: 'bad', text: 'EMERGENCY. I need search and rescue. Please call 911 now, say a backcountry skier needs rescue, and give them these coordinates.' },
+  { id: 'sos', label: 'EMERGENCY: call 911 for me', tone: 'bad', text: 'EMERGENCY. I need search and rescue. Please call 911 now, say {who} needs rescue, and give them these coordinates.' },
 ] as const
 
 export function presetMessage(text: string, fix: Fix | null, trip?: TripPlan) {
-  const L = [text]
+  // Only an active plan says what you're doing right now; a finished one may be another sport.
+  const active = trip?.status === 'active' ? trip : undefined
+  const L = [text.replace('{who}', active ? aWho(sportOf(active)) : 'someone in the backcountry')]
   if (fix) {
     const t = new Date(fix.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
     L.push(`Location (${t}, ±${Math.round(fix.accuracyM * 3.28084)} ft): ${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}`)
     L.push(`= ${ddm(fix.lat, 'N', 'S')}, ${ddm(fix.lng, 'E', 'W')}`)
     if (fix.elevM != null) L.push(`Elevation ≈ ${Math.round(fix.elevM * 3.28084).toLocaleString()} ft`)
-    L.push(`Map: https://maps.apple.com/?ll=${fix.lat.toFixed(5)},${fix.lng.toFixed(5)}&q=Skier`)
+    L.push(`Map: https://maps.apple.com/?ll=${fix.lat.toFixed(5)},${fix.lng.toFixed(5)}&q=Reported+location`)
   } else {
     L.push('(No GPS fix yet.)')
   }
-  if (trip && trip.status === 'active') {
-    const bits = [trip.name && `Name: ${trip.name}`, trip.party && `Party: ${trip.party}`, trip.route && `Route: ${trip.route}`, trip.vehicle && `Vehicle: ${trip.vehicle}`]
+  if (active) {
+    const bits = [active.name && `Name: ${active.name}`, `Activity: ${sportOf(active).label}`, active.party && `Party: ${active.party}`, active.route && `Route: ${active.route}`, active.vehicle && `Vehicle: ${active.vehicle}`]
     L.push(...bits.filter(Boolean) as string[])
   }
   return L.join('\n')
