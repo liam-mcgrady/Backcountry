@@ -13,6 +13,8 @@ import { setRouteCursor, setRouteLine, setRoutePick } from '../lib/routeLayer'
 import { PROBLEM_NAMES, RATING_NAMES, alignRoute, loadForecast, problemsAt, type AvyForecast } from '../lib/avyforecast'
 import { forecastForRoute, getZones, refreshZones, subscribeZones } from '../lib/dangerZones'
 import { ZoneForecast } from './ZoneForecast'
+import { HazardCard } from './HazardCard'
+import { routePoints } from '../lib/hazards'
 import { findRoute } from '../lib/exposure'
 import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import { ASPECTS } from '../lib/terrain'
@@ -332,6 +334,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
               <div><b>{a.maxEleM != null ? Math.round(a.maxEleM * FT).toLocaleString() + '′' : '–'}</b><span>high point</span></div>
               <div><b>{a.maxSlope != null ? `${a.maxSlope.toFixed(0)}°` : '–'}</b><span>steepest ground</span></div>
             </div>
+            <HazardCard points={routePoints(a.samples)} route />
             {(() => {
               const legs = phasesOf(a.samples)
               const sum = (ph: 'up' | 'down') => legs.filter((l) => l.phase === ph).reduce((t, l) => ({ m: t.m + l.lengthM, g: t.g + Math.abs(l.gainM) }), { m: 0, g: 0 })

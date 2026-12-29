@@ -452,3 +452,16 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .dz a { color: inherit; font-weight: 600; text-decoration: underline; display: inline-block; padding: 4px 0; }
 .app:has(.maplibregl-popup) .danger-legend:not(.inline) { opacity: 0; } /* its colors would show through the rating */
 .dz.none { background: #e5e7eb; color: #1a1a1a; }
+
+/* Weather hazards by activity */
+.hz-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.hz-pick select { width: 100%; min-width: 0; }
+.hz-item { border-radius: 10px; padding: 9px 11px; margin: 0 0 8px; font-size: 14px; line-height: 1.4; background: #fff4d6; color: #3b2a00; }
+.hz-item.danger { background: #c81e1e; color: #fff; }
+.hz-item.none { background: var(--surface-2); color: var(--ink); }
+.hz-item.unknown { background: #e5e7eb; color: #1a1a1a; }
+.hz-item b { font-size: 15px; }
+.hz-item.unknown b { font-size: inherit; }
+.hz-when { font-weight: 600; }
+.hz-item .link { color: inherit; text-decoration: underline; padding: 6px 0 2px; }
+.hz-item .pre { white-space: pre-wrap; font-size: 13px; margin: 6px 0 0; }

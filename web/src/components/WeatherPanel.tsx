@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
+import { HazardCard } from './HazardCard'
 import { clockTime, daylight } from '../lib/sun'
 import { cachedForecast, fetchPointForecast, type PointForecast } from '../lib/weather'
 
@@ -22,7 +23,6 @@ export function WeatherPanel({ onClose, getMapCenter, precipOn, onTogglePrecip }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [open, setOpen] = useState<number | null>(null)
-  const [openAlert, setOpenAlert] = useState<number | null>(null)
 
   const load = async (where: 'map' | 'gps') => {
     setBusy(true)
@@ -71,13 +71,7 @@ export function WeatherPanel({ onClose, getMapCenter, precipOn, onTogglePrecip }
             <br />Loaded {ago(fc.fetched)}{stale ? ' (old: refresh when you have signal)' : ''}
           </p>
 
-          {fc.alerts.map((a, i) => (
-            <div key={i} className="wx-alert" onClick={() => setOpenAlert(openAlert === i ? null : i)}>
-              <b>⚠ {a.event}</b>
-              {a.ends && <span> until {new Date(a.ends).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>}
-              {openAlert === i && <p className="pre">{a.description}</p>}
-            </div>
-          ))}
+          <HazardCard points={[{ lat: fc.lat, lng: fc.lng }]} />
 
           {(() => {
             const today = daylight(fc.lat, fc.lng)
