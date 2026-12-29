@@ -41,6 +41,7 @@ import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
 import { viewFromMe } from './lib/viewFromMe'
 import { addMyTracksLayer, fitAllTracks, myTracksOn, refreshMyTracks, setMyTracksVisible } from './lib/myTracks'
 import { SosSheet } from './components/SosSheet'
+import { loadRescue } from './lib/rescue'
 import { SkiFrom } from './components/SkiFrom'
 import { PlaceSearch } from './components/PlaceSearch'
 import { PlaceCard } from './components/PlaceCard'
@@ -85,7 +86,7 @@ export default function App() {
     window.history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '') + location.hash)
     return true
   }, [])
-  const [panel, setPanel] = useState<Panel>(askParam != null || forecastIn || new URLSearchParams(location.search).has('route') ? 'plan' : 'none')
+  const [panel, setPanel] = useState<Panel>(() => loadRescue() ? 'sos' : askParam != null || forecastIn || new URLSearchParams(location.search).has('route') ? 'plan' : 'none')
   const [basemap, setBasemap] = useState(BASEMAPS[0].id)
   const [slopeOn, setSlopeOn] = useState(false)
   const [slopeOpacity, setSlopeOpacity] = useState(0.55)
