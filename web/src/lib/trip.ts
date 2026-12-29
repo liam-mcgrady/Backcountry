@@ -4,15 +4,19 @@
 // plus a calendar event that alarms at your overdue time. That keeps working when you
 // have no signal and your phone is dead, which an app on your own phone can't promise.
 
+import { aWho, sportOf, type SportId } from './sport'
+
 export type Contact = { name: string; phone: string }
 
 export type TripPlan = {
   id: string
   name: string // your name, as your contacts and SAR should know you
+  sport?: SportId // missing on plans saved before sports were added: ski
   date: string // YYYY-MM-DD
+  returnDate?: string // YYYY-MM-DD, for overnight trips; missing = same day
   start: string // HH:MM
-  turnaround: string // HH:MM
-  overdue: string // HH:MM: call for help if no word by this time
+  turnaround: string // HH:MM, on the last day
+  overdue: string // HH:MM on the last day: call for help if no word by this time
   trailhead: string
   route: string // objective / route description
   party: string // other people, one line
@@ -24,19 +28,6 @@ export type TripPlan = {
   startedAt?: string
   endedAt?: string
 }
-
-export const GEAR = [
-  'Avalanche beacon (on, group-checked)',
-  'Shovel',
-  'Probe',
-  'Phone charged + Emergency SOS via satellite tested',
-  'Garmin watch (incident detection on)',
-  'First aid kit',
-  'Headlamp',
-  'Extra layers + puffy',
-  'Repair kit',
-  'Map downloaded for offline',
-] as const
 
 const KEY = 'backcountry.trips.v1'
 
@@ -58,6 +49,7 @@ export function newTrip(prev?: TripPlan): TripPlan {
   return {
     id: crypto.randomUUID(),
     name: prev?.name ?? '',
+    sport: prev ? prev.sport ?? 'ski' : undefined,
     date: iso,
     start: '07:00',
     turnaround: '13:00',
@@ -73,11 +65,15 @@ export function newTrip(prev?: TripPlan): TripPlan {
   }
 }
 
+/** The day you're due back. Never before the start date, even if that was moved later. */
+export const lastDay = (t: TripPlan) => (t.returnDate && t.returnDate > t.date ? t.returnDate : t.date)
+export const isOvernight = (t: TripPlan) => lastDay(t) !== t.date
+
 export function overdueDate(t: TripPlan) {
-  return new Date(`${t.date}T${t.overdue}:00`)
+  return new Date(`${lastDay(t)}T${t.overdue}:00`)
 }
 export function turnaroundDate(t: TripPlan) {
-  return new Date(`${t.date}T${t.turnaround}:00`)
+  return new Date(`${lastDay(t)}T${t.turnaround}:00`)
 }
 
 const fmtTime = (hhmm: string) =>
@@ -87,18 +83,24 @@ const fmtDay = (d: string) =>
 
 /** Plain-text plan to send to contacts. */
 export function planMessage(t: TripPlan) {
+  const sport = sportOf(t), over = isOvernight(t)
+  const back = over ? ` on ${fmtDay(lastDay(t))}` : ''
+  const carrying = t.gear.filter((g) => !g.startsWith('Check: ')) // things to do, not things in the pack
   const lines = [
     `BACKCOUNTRY TRIP PLAN: ${t.name || 'me'}`,
-    `${fmtDay(t.date)}. Start ${fmtTime(t.start)}, turnaround ${fmtTime(t.turnaround)}.`,
+    `Activity: ${sport.label}`,
+    over
+      ? `Out ${fmtDay(t.date)}, ${fmtTime(t.start)}. Heading back ${fmtDay(lastDay(t))}, ${fmtTime(t.turnaround)}.`
+      : `${fmtDay(t.date)}. Start ${fmtTime(t.start)}, turnaround ${fmtTime(t.turnaround)}.`,
     t.trailhead ? `Trailhead: ${t.trailhead}` : null,
     t.route ? `Route: ${t.route}` : null,
     t.party ? `With: ${t.party}` : null,
     t.vehicle ? `Car: ${t.vehicle}` : null,
-    t.gear.length ? `Carrying: ${t.gear.map((g) => g.split(' (')[0]).join(', ')}` : null,
+    carrying.length ? `Carrying: ${carrying.map((g) => g.split(' (')[0]).join(', ')}` : null,
     t.notes ? `Notes: ${t.notes}` : null,
     '',
-    `If you haven't heard from me by ${fmtTime(t.overdue)}, try calling and texting me first.`,
-    `If you still can't reach me, call 911, say a backcountry skier is overdue, and read them this plan. Dispatch sends county search and rescue.`,
+    `If you haven't heard from me by ${fmtTime(t.overdue)}${back}, try calling and texting me first.`,
+    `If you still can't reach me, call 911, say ${aWho(sport)} is overdue, and read them this plan. Dispatch sends county search and rescue.`,
     `I may have no cell signal for hours. I'll text when I'm out safe.`,
   ]
   return lines.filter((l) => l !== null).join('\n')
@@ -110,7 +112,7 @@ export function safeMessage(t: TripPlan) {
 
 export function locationMessage(lat: number, lng: number, accuracyM: number) {
   const t = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-  return `Location update ${t}: ${lat.toFixed(5)}, ${lng.toFixed(5)} (±${Math.round(accuracyM * 3.28084)} ft)\nhttps://maps.apple.com/?ll=${lat.toFixed(5)},${lng.toFixed(5)}&q=Skier`
+  return `Location update ${t}: ${lat.toFixed(5)}, ${lng.toFixed(5)} (±${Math.round(accuracyM * 3.28084)} ft)\nhttps://maps.apple.com/?ll=${lat.toFixed(5)},${lng.toFixed(5)}&q=Reported+location`
 }
 
 const icsEscape = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
@@ -123,7 +125,7 @@ const icsDate = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{
 export function overdueICS(t: TripPlan) {
   const start = overdueDate(t)
   const end = new Date(start.getTime() + 30 * 60000)
-  const who = t.name || 'Skier'
+  const who = t.name || 'your friend'
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',

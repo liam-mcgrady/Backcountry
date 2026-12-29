@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { daylight, clockTime } from '../lib/sun'
 import { Sheet } from './Sheet'
 import {
-  GEAR, downloadFile, loadTrips, locationMessage, newTrip, overdueDate, overdueICS, planMessage, safeMessage,
+  downloadFile, isOvernight, lastDay, loadTrips, locationMessage, newTrip, overdueDate, overdueICS, planMessage, safeMessage,
   saveTrips, shareText, smsLink, turnaroundDate, type TripPlan,
 } from '../lib/trip'
+import { SPORTS, SPORT_IDS, sportOf, type SportId } from '../lib/sport'
 
 // One-time setup of the safety features already built into the phone and watch.
 // These do the heavy lifting; the app's job is to make sure they're on.
@@ -44,6 +45,7 @@ const SETUP = [
 const SETUP_KEY = 'backcountry.safetySetup.v1'
 
 const clock = (d: Date) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+const dayClock = (d: Date, withDay: boolean) => (withDay ? `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${clock(d)}` : clock(d))
 
 function until(d: Date, now: number) {
   const ms = d.getTime() - now
@@ -93,6 +95,8 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
     update([...trips.filter((x) => x.id !== t.id), t])
   }
   const set = <K extends keyof TripPlan>(k: K, v: TripPlan[K]) => save({ ...draft, [k]: v })
+  // Checked items that aren't on the new sport's list would still be sent as "Carrying".
+  const setSport = (sport: SportId) => save({ ...draft, sport, gear: draft.gear.filter((g) => SPORTS[sport].gear.includes(g)) })
   const phones = draft.contacts.map((c) => c.phone).filter(Boolean)
 
   const toggleSetup = (id: string) => {
@@ -102,6 +106,7 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
   }
 
   const problems = [
+    !draft.sport && 'an activity',
     !draft.name && 'your name',
     !draft.trailhead && 'trailhead',
     !draft.route && 'route',
@@ -116,7 +121,7 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
   }
   const sendReminder = async () => {
     const file = new File([overdueICS(draft)], 'overdue-reminder.ics', { type: 'text/calendar' })
-    const r = await shareText(`Please add this to your calendar. It reminds you to check on me at ${draft.overdue} if I haven't texted.`, file)
+    const r = await shareText(`Please add this to your calendar. It reminds you to check on me at ${dayClock(overdueDate(draft), isOvernight(draft))} if I haven't texted.`, file)
     if (r === 'copied') downloadFile(file)
     setSentReminder(r !== 'cancelled')
   }
@@ -138,7 +143,7 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
     return (
       <Sheet title="On trip" onClose={onClose}>
         <p><b>{active.route || active.trailhead}</b></p>
-        <p>Turnaround <b>{clock(turnaroundDate(active))}</b> ({until(turnaroundDate(active), now)}) · Contacts act at <b>{clock(overdueDate(active))}</b> ({until(overdueDate(active), now)})</p>
+        <p>{isOvernight(active) ? 'Heading back' : 'Turnaround'} <b>{dayClock(turnaroundDate(active), isOvernight(active))}</b> ({until(turnaroundDate(active), now)}) · Contacts act at <b>{dayClock(overdueDate(active), isOvernight(active))}</b> ({until(overdueDate(active), now)})</p>
         <div className="stack">
           <button className="primary" onClick={() => {
             location.href = smsLink(phones, safeMessage(active))
@@ -175,15 +180,21 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
       )}
 
       <h3>The plan</h3>
+      <div className="seg sports" role="group" aria-label="Activity">
+        {SPORT_IDS.map((id) => (
+          <button key={id} className={draft.sport === id ? 'on' : ''} aria-pressed={draft.sport === id} onClick={() => setSport(id)}>{SPORTS[id].label}</button>
+        ))}
+      </div>
       <input placeholder="Your name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-      <div className="grid3">
-        <label className="field">Date<input type="date" value={draft.date} onChange={(e) => set('date', e.target.value)} /></label>
+      <div className="grid2">
+        <label className="field">Start day<input type="date" value={draft.date} onChange={(e) => set('date', e.target.value)} /></label>
         <label className="field">Start<input type="time" value={draft.start} onChange={(e) => set('start', e.target.value)} /></label>
-        <label className="field">Turnaround<input type="time" value={draft.turnaround} onChange={(e) => set('turnaround', e.target.value)} /></label>
+        <label className="field">Back on<input type="date" min={draft.date} value={lastDay(draft)} onChange={(e) => set('returnDate', e.target.value || undefined)} /></label>
+        <label className="field">{isOvernight(draft) ? 'Head back' : 'Turnaround'}<input type="time" value={draft.turnaround} onChange={(e) => set('turnaround', e.target.value)} /></label>
       </div>
       {(() => {
         // Central Wasatch; close enough for every zone in the app.
-        const dl = daylight(40.6, -111.65, new Date(`${draft.date}T12:00:00`))
+        const dl = daylight(40.6, -111.65, new Date(`${lastDay(draft)}T12:00:00`))
         const [th, tm] = draft.turnaround.split(':').map(Number)
         const turnMin = th * 60 + tm
         const duskMin = dl.dusk ? dl.dusk.getHours() * 60 + dl.dusk.getMinutes() : null
@@ -197,14 +208,15 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
       <label className="field">If no word from me by, contacts act at
         <input type="time" value={draft.overdue} onChange={(e) => set('overdue', e.target.value)} />
       </label>
-      <input placeholder="Trailhead (e.g. Butler Fork, BCC mile 8)" value={draft.trailhead} onChange={(e) => set('trailhead', e.target.value)} />
+      <input placeholder={`Where you start (e.g. ${sportOf(draft).start})`} value={draft.trailhead} onChange={(e) => set('trailhead', e.target.value)} />
       <textarea placeholder="Route / objective and plan B" value={draft.route} onChange={(e) => set('route', e.target.value)} />
       <input placeholder="Partners (names + phones)" value={draft.party} onChange={(e) => set('party', e.target.value)} />
       <input placeholder="Car: make, color, plate" value={draft.vehicle} onChange={(e) => set('vehicle', e.target.value)} />
       <textarea placeholder="Notes: medical info, experience level, anything rescuers should know" value={draft.notes} onChange={(e) => set('notes', e.target.value)} />
 
       <h3>Gear check</h3>
-      {GEAR.map((g) => (
+      {!draft.sport && <p className="muted">Pick an activity above to see its list.</p>}
+      {draft.sport && sportOf(draft).gear.map((g) => (
         <label key={g}>
           <input type="checkbox" checked={draft.gear.includes(g)}
             onChange={(e) => set('gear', e.target.checked ? [...draft.gear, g] : draft.gear.filter((x) => x !== g))} />
