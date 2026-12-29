@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap, MapMouseEvent, RasterTileSource } from 'maplibre-gl'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -72,6 +72,7 @@ export default function App() {
   const geoRef = useRef<maplibregl.GeolocateControl | null>(null)
   const coneRef = useRef<HeadingCone | null>(null)
   const [coneState, setConeState] = useState({ has: false, follow: false })
+  const getHeading = useCallback(() => coneRef.current?.heading ?? null, [])
   const mapClickRef = useRef<MapClick | null>(null)
   const [planStart, setPlanStart] = useState<{ at: [number, number]; n: number } | null>(null)
   const [fly, setFly] = useState<{ samples: RouteSample[]; name: string; times?: number[]; startAt?: Date | null; tourId?: string } | null>(null)
@@ -541,7 +542,7 @@ export default function App() {
       <div className="bottomstack">
         {precipOn && mapReady && mapRef.current && <PrecipBar map={mapRef.current} onClose={() => setPrecipOn(false)} />}
         {recording && mapReady && mapRef.current && (
-          <RecordCard map={mapRef.current} alpha={runout} trip={tripStore.active}
+          <RecordCard map={mapRef.current} alpha={runout} trip={tripStore.active} getHeading={getHeading}
             onFinished={(t) => { setTourOpenId(t.id); setPanel('tours') }} />
         )}
       </div>
