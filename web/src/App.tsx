@@ -57,6 +57,9 @@ import {
   OUTCOME_STYLE, addAvalancheLayer, loadAvalanches, nearby, nearbyHTML, recordHTML, setAvalancheData,
   type AvalancheData,
 } from './lib/avalanches'
+import { DANGER_LAYERS, DANGER_MAX_ZOOM, addDangerLayer, setDangerData } from './lib/dangerLayer'
+import { dangerHTML, getZones, refreshZones, subscribeZones } from './lib/dangerZones'
+import { RATING_COLORS, RATING_NAMES } from './lib/avyforecast'
 import { ZONES, clearOffline, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
 type Panel = 'none' | 'search' | 'sos' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
@@ -213,6 +216,9 @@ export default function App() {
   const panelRef = useRef<(p: Panel) => void>(() => {})
   panelRef.current = (p: Panel) => setPanel(p)
   const [avOn, setAvOn] = useState(true)
+  const [dangerOn, setDangerOn] = useState(true)
+  const [wideView, setWideView] = useState(false)
+  const zones = useSyncExternalStore(subscribeZones, getZones)
   const [avData, setAvData] = useState<AvalancheData | null>(null)
   const avRef = useRef<AvalancheData | null>(null)
   avRef.current = avData
@@ -231,7 +237,9 @@ export default function App() {
       attributionControl: { compact: true },
     })
     mapRef.current = map
+    map.on('zoom', () => setWideView(map.getZoom() < DANGER_MAX_ZOOM))
     map.once('load', () => {
+      addDangerLayer(map)
       addAvalancheLayer(map)
       addTourLayer(map)
       addMyTracksLayer(map)
@@ -311,11 +319,12 @@ export default function App() {
         .sort((a, b) => (a.layer.id === 'lift-line' ? -1 : 0) - (b.layer.id === 'lift-line' ? -1 : 0))
         .filter((f) => { const k = `${f.properties.kind}${f.properties.name}`; if (seen.has(k)) return false; seen.add(k); return true })
         .slice(0, 3).map((f) => resortFeatureHTML(f.properties)).join('')
-      popup.setLngLat(e.lngLat).setHTML('<div class="pt">Reading terrain…</div>').addTo(map)
+      const danger = dangerHTML(getZones(), [lng, lat])
+      popup.setLngLat(e.lngLat).setHTML(`<div class="pt">${danger}Reading terrain…</div>`).addTo(map)
       try {
         const [p, cls] = await Promise.all([queryPoint(lng, lat), exposureAt(runoutRef.current, lng, lat, map.getZoom() >= 14).catch(() => EXPOSURE_UNKNOWN as ExposureClass)])
         popup.setHTML(
-          `<div class="pt">${resortHTML}<b>${Math.round(p.elevationM * M_TO_FT).toLocaleString()} ft</b>
+          `<div class="pt">${danger}${resortHTML}<b>${Math.round(p.elevationM * M_TO_FT).toLocaleString()} ft</b>
            <div>Slope <b>${p.slope.toFixed(0)}°</b> · Aspect <b>${aspectName(p.aspect)}</b> (${p.aspect.toFixed(0)}°)</div>
            <div>${exposureText(cls)}</div>
            ${avRef.current?.records.length ? nearbyHTML(nearby(avRef.current.records, lat, lng, NEARBY_MI * 1609.34), NEARBY_MI) : ''}
@@ -325,7 +334,7 @@ export default function App() {
            <button class="popup-act ski" data-ski="${lng},${lat}">⛷ Ski it from here: where does it go?</button></div>`,
         )
       } catch {
-        popup.setHTML('<div class="pt">No terrain data here (offline and not downloaded?)</div>')
+        popup.setHTML(`<div class="pt">${danger}No terrain data here (offline and not downloaded?)</div>`)
       }
     })
 
@@ -366,6 +375,19 @@ export default function App() {
       map.setTerrain(terrain3d ? { source: 'dem-terrain', exaggeration } : null)
     }
   }, [mapReady, avOn, avData, basemap, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, resortsOn, terrain3d, exaggeration, filterOn, filter])
+
+  // Avalanche danger by zone: check for new ratings while the app is open, and redraw so expired ones drop off.
+  useEffect(() => {
+    const go = () => { if (document.visibilityState === 'visible') refreshZones().then(() => { if (mapReady && mapRef.current) setDangerData(mapRef.current, getZones()) }).catch(() => {}) }
+    go()
+    const t = setInterval(go, 5 * 60_000)
+    document.addEventListener('visibilitychange', go)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', go) }
+  }, [mapReady])
+  useEffect(() => {
+    const m = mapRef.current
+    if (mapReady && m) for (const id of DANGER_LAYERS) m.setLayoutProperty(id, 'visibility', dangerOn ? 'visible' : 'none')
+  }, [mapReady, dangerOn])
 
   useEffect(() => {
     if (mapReady && mapRef.current) setNotesData(mapRef.current, notes)
@@ -456,7 +478,7 @@ export default function App() {
           <button className={basemap === 'usgs-imagery' ? 'on' : ''} onClick={() => setBasemap(basemap === 'usgs-imagery' ? 'usgs-topo' : 'usgs-imagery')}>Satellite</button>
         </div>
       )}
-      {filterOn ? <div className="legend"><div><i style={{ background: 'rgb(0,214,255)' }} />Matches your filter</div></div> : exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
+      {filterOn ? <div className="legend"><div><i style={{ background: 'rgb(0,214,255)' }} />Matches your filter</div></div> : wideView && dangerOn && zones ? <DangerLegend /> : exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
 
       <nav className="nav">
         <div className="nav-brand"><Mountain size={24} strokeWidth={2.4} /><span>Backcountry</span></div>
@@ -513,6 +535,8 @@ export default function App() {
             </>
           )}
           <label><input type="checkbox" checked={precipOn} onChange={(e) => setPrecipOn(e.target.checked)} /> Radar &amp; forecast precipitation</label>
+          <label><input type="checkbox" checked={dangerOn} onChange={(e) => setDangerOn(e.target.checked)} /> Avalanche danger by forecast zone (zoom out to see it)</label>
+          {dangerOn && <p className="muted small">{zones ? `Official ratings from avalanche.org, checked ${new Date(zones.at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Tap a zone for its rating and full forecast.` : zones === null ? 'Danger ratings didn’t load. They need signal the first time.' : 'Loading danger ratings…'}</p>}
           <label><input type="checkbox" checked={avOn} onChange={(e) => setAvOn(e.target.checked)} /> Avalanche history</label>
           {avOn && <AvalancheStatus data={avData} />}
           <label><input type="checkbox" checked={filterOn} onChange={(e) => { setFilterOn(e.target.checked); if (e.target.checked) setSlopeOn(false) }} /> Terrain filter (match the forecast)</label>
@@ -632,6 +656,16 @@ function AvalancheStatus({ data }: { data: AvalancheData | null }) {
         {data.updated ? `, updated ${new Date(data.updated).toLocaleDateString()}` : ''}. Bigger dot = bigger slide; faded = older.
       </p>
     </>
+  )
+}
+
+function DangerLegend() {
+  return (
+    <div className="legend danger-legend">
+      <b>Avalanche danger today</b>
+      {RATING_NAMES.map((n, i) => <div key={n}><i style={{ background: RATING_COLORS[i] }} />{i + 1} {n}</div>)}
+      <div><i style={{ background: '#9ca3af' }} />No rating: don’t assume it’s safe</div>
+    </div>
   )
 }
 
