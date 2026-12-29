@@ -18,4 +18,5 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - run: node --test ../.github/nightly-review/*.test.cjs
       - run: npm run build

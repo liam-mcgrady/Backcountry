@@ -4,10 +4,19 @@ const MAX_ISSUES = 3
 const text = (value, limit) =>
   String(value ?? '').slice(0, limit).trim().replace(/@(?=\w)/g, '@\u200b') || 'Not given'
 
-function parse(answer) {
+// Copilot is asked for a ```json block, but sometimes ends with the bare object or wraps it in {"json": ...}.
+function lastJson(answer) {
   const blocks = [...answer.matchAll(/```json\s*\n([\s\S]*?)\n```/g)]
-  if (!blocks.length) throw new Error("The reviewer's answer has no JSON block.")
-  const { findings } = JSON.parse(blocks.at(-1)[1])
+  if (blocks.length) return JSON.parse(blocks.at(-1)[1])
+  for (let i = answer.indexOf('{'); i >= 0; i = answer.indexOf('{', i + 1)) {
+    try { return JSON.parse(answer.slice(i)) } catch { /* not where the object starts */ }
+  }
+  throw new Error("The reviewer's answer has no JSON.")
+}
+
+function parse(answer) {
+  const data = lastJson(answer)
+  const findings = data.findings ?? data.json?.findings
   if (!Array.isArray(findings)) throw new Error("The reviewer's answer has no list of findings.")
   return findings.slice(0, MAX_ISSUES).filter((f) => typeof f?.title === 'string' && f.title.trim())
 }
