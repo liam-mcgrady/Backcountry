@@ -3,7 +3,7 @@ import { daylight, clockTime } from '../lib/sun'
 import { Sheet } from './Sheet'
 import {
   downloadFile, isOvernight, lastDay, loadTrips, locationMessage, newTrip, overdueDate, overdueICS, planMessage, safeMessage,
-  saveTrips, shareText, smsLink, turnaroundDate, type TripPlan,
+  saveTrips, shareText, smsLink, timeProblems, turnaroundDate, type TripPlan,
 } from '../lib/trip'
 import { SPORTS, SPORT_IDS, sportOf, type SportId } from '../lib/sport'
 
@@ -111,19 +111,22 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
     !draft.trailhead && 'trailhead',
     !draft.route && 'route',
     !phones.length && 'a contact phone number',
-    draft.overdue <= draft.turnaround && 'an overdue time later than turnaround',
+    ...timeProblems(draft),
   ].filter(Boolean) as string[]
 
   const sendPlan = async () => {
     const r = await shareText(planMessage(draft))
-    setSentPlan(r !== 'cancelled')
-    setMsg(r === 'copied' ? 'Plan copied. Paste it into a text to your contacts.' : '')
+    setSentPlan(r === 'shared' || r === 'copied')
+    setMsg(r === 'copied' ? 'Plan copied. Paste it into a text to your contacts.' : r === 'failed' ? 'Couldn’t share or copy the plan, so your contacts don’t have it yet.' : '')
   }
   const sendReminder = async () => {
     const file = new File([overdueICS(draft)], 'overdue-reminder.ics', { type: 'text/calendar' })
     const r = await shareText(`Please add this to your calendar. It reminds you to check on me at ${dayClock(overdueDate(draft), isOvernight(draft))} if I haven't texted.`, file)
-    if (r === 'copied') downloadFile(file)
-    setSentReminder(r !== 'cancelled')
+    // Without the file there's no alarm on their phone, so it only counts as sent when the file went too.
+    const fileLeft = r !== 'shared' && r !== 'cancelled'
+    if (fileLeft) downloadFile(file)
+    setSentReminder(r === 'shared')
+    setMsg(fileLeft ? 'The reminder wasn’t sent. It’s saved on this device as overdue-reminder.ics: send that file to your contacts, or they won’t get the alarm.' : '')
   }
   const sendLocation = () => {
     if (!navigator.geolocation) return setMsg('No GPS available.')

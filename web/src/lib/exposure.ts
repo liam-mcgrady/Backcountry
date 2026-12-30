@@ -39,6 +39,15 @@ function call<T>(msg: Record<string, unknown>): Promise<T> {
       if (error) p.reject(new Error(error))
       else p.resolve('result' in rest ? rest.result : rest.cls)
     }
+    // A crashed worker never answers: fail what was waiting (it then shows as "not checked", and
+    // spoken alerts carry on) and start a new one for the next request.
+    worker.onerror = () => {
+      worker?.terminate()
+      worker = null
+      const waiting = [...pending.values()]
+      pending.clear()
+      for (const p of waiting) p.reject(new Error('The avalanche terrain check stopped'))
+    }
   }
   const id = nextId++
   return new Promise<T>((resolve, reject) => {

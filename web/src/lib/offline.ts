@@ -39,6 +39,23 @@ export function tilesInBBox(bbox: BBox, minZ: number, maxZ: number, ring: (z: nu
   return out
 }
 
+/** Tiles one download may hold: several times the biggest listed zone. Zoomed out, a view is millions. */
+export const MAX_TILES = 20_000
+
+/** How many tiles a download would hold, without building the list. */
+export function countTiles(bbox: BBox, basemapId: string): number {
+  const base = BASEMAPS.find((b) => b.id === basemapId && b.offline) ?? BASEMAPS[0]
+  const count = (maxZ: number, ring: (z: number) => number = () => 0) => {
+    let n = 0
+    for (let z = 9; z <= maxZ; z++) {
+      const m = ring(z), top = Math.max(0, lat2y(bbox[3], z) - m), bottom = Math.min(2 ** z - 1, lat2y(bbox[1], z) + m)
+      n += (lon2x(bbox[2], z) - lon2x(bbox[0], z) + 1 + 2 * m) * (bottom - top + 1)
+    }
+    return n
+  }
+  return count(base.maxzoom) + count(DEM_MAX_ZOOM, exposureRing)
+}
+
 export type DownloadPlan = { urls: { url: string; cache: string }[] }
 
 // The avalanche exposure analysis (z11 to z14) also reads the tiles around the one it draws, so

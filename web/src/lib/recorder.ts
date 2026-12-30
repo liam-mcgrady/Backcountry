@@ -31,6 +31,8 @@ export type Recording = {
   /** Total ms spent paused (not counted in elapsed time). */
   pausedMs: number
   pausedAt: number | null
+  /** When recording last resumed after a pause. */
+  resumedAt?: number
   points: RecPoint[]
   /** Times the GPS stream stopped for more than a minute (app closed, phone locked). */
   gaps: number
@@ -63,6 +65,7 @@ let wakeLock: { release: () => Promise<void> } | null = null
 let lastSave = 0
 let lastFix: { t: number; acc: number } | null = null
 let error = ''
+let saveError = '' // kept apart, so the next GPS fix doesn't clear it
 let wantFix = false
 const listeners = new Set<Listener>()
 
@@ -82,8 +85,9 @@ function save(force = false) {
   try {
     if (rec) localStorage.setItem(KEY, JSON.stringify(rec))
     else localStorage.removeItem(KEY)
+    saveError = ''
   } catch {
-    error = 'Phone storage is full: the recording may not survive closing the app.'
+    saveError = 'Phone storage is full: the recording may not survive closing the app.'
   }
 }
 
@@ -94,7 +98,7 @@ export function subscribe(l: Listener) {
   return () => { listeners.delete(l) }
 }
 export const getRecording = () => rec
-export const getRecorderError = () => error
+export const getRecorderError = () => [saveError, error].filter(Boolean).join(' ')
 export const getLastFix = () => lastFix
 
 async function lockScreen() {
@@ -113,7 +117,7 @@ function unlockScreen() {
 
 type Pos = { timestamp: number; coords: { latitude: number; longitude: number; accuracy: number; altitude: number | null } }
 
-async function onPosition(pos: Pos) {
+function onPosition(pos: Pos) {
   const { latitude: lat, longitude: lng, accuracy, altitude } = pos.coords
   lastFix = { t: pos.timestamp, acc: accuracy }
   error = ''
@@ -124,17 +128,19 @@ async function onPosition(pos: Pos) {
   if (prev) {
     const step = distanceM(prev.lat, prev.lng, lat, lng)
     const dtS = (pos.timestamp - prev.t) / 1000
+    if (dtS <= 0) return emit() // a repeat, or an older fix delivered late
     if (step < Math.max(MIN_STEP_M, accuracy / 2) && dtS < MIN_STEP_S) return emit()
-    if (dtS > GAP_S) rec.gaps++
+    // Time spent paused isn't lost GPS.
+    if (dtS > GAP_S && pos.timestamp - (rec.resumedAt ?? 0) > GAP_S * 1000) rec.gaps++
   }
-  // Terrain-model elevation is steadier than phone GPS altitude; fall back to GPS when the
-  // terrain tile isn't available (offline and not downloaded).
-  let ele: number | null = altitude ?? null
-  try { ele = (await queryPoint(lng, lat)).elevationM } catch { /* keep GPS altitude */ }
-  if (!rec || rec.status !== 'recording') return emit()
-  rec.points.push({ t: pos.timestamp, lat, lng, ele, hr: null, acc: Math.round(accuracy), gpsEle: altitude ?? null })
+  // Record the point at once: waiting for the terrain first let a slow lookup put fixes out of order.
+  const p: RecPoint = { t: pos.timestamp, lat, lng, ele: altitude ?? null, hr: null, acc: Math.round(accuracy), gpsEle: altitude ?? null }
+  rec.points.push(p)
   save()
   emit()
+  // Terrain-model elevation is steadier than phone GPS altitude; keep the GPS one when the
+  // terrain tile isn't available (offline and not downloaded).
+  queryPoint(lng, lat).then((q) => { p.ele = q.elevationM; save(); emit() }).catch(() => {})
 }
 
 function onError(e: GeolocationPositionError) {
@@ -168,7 +174,7 @@ function startWatch() {
           return emit()
         }
         if (!loc) return
-        void onPosition({
+        onPosition({
           timestamp: loc.time ?? Date.now(),
           coords: { latitude: loc.latitude, longitude: loc.longitude, accuracy: loc.accuracy, altitude: loc.altitude },
         })
@@ -224,6 +230,7 @@ export function resume() {
   if (!rec || rec.status !== 'paused') return
   rec.pausedMs += Date.now() - (rec.pausedAt ?? Date.now())
   rec.pausedAt = null
+  rec.resumedAt = Date.now()
   rec.status = 'recording'
   startWatch()
   lockScreen()

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CACHE_BASEMAP, CACHE_DEM, clearOffline, runDownload, type DownloadPlan } from './offline'
+import { CACHE_BASEMAP, CACHE_DEM, MAX_TILES, ZONES, clearOffline, countTiles, planDownload, runDownload, type DownloadPlan } from './offline'
 
 // layers.ts reads the page address as it loads.
 vi.hoisted(() => vi.stubGlobal('location', { origin: 'https://example.test' }))
@@ -81,5 +81,18 @@ describe('offline downloads', () => {
     await vi.waitFor(() => expect(pending).toHaveLength(6))
     ac.abort()
     expect((await download).done).toBeLessThan(40)
+  })
+})
+
+describe('download size', () => {
+  it('counts exactly what the download would hold, with room for every listed zone', () => {
+    for (const z of ZONES) {
+      const n = countTiles(z.bbox, 'usgs-topo')
+      expect(n).toBe(planDownload(z.bbox, 'usgs-topo').urls.length)
+      expect(n).toBeLessThan(MAX_TILES / 3)
+    }
+  })
+  it('sees that a zoomed-out view is far too big', () => {
+    expect(countTiles([-114, 37, -109, 42], 'usgs-topo')).toBeGreaterThan(MAX_TILES)
   })
 })

@@ -1,6 +1,7 @@
 import { slopeColorCss, type Descent, type Pitch } from '../lib/route'
 
 const FT = 3.28084, MI = 1609.34
+const deg = (s: number | null) => (s == null ? '?' : `${Math.round(s)}°`)
 const EXPO = ['', 'below avalanche terrain', 'in avalanche terrain', 'avalanche data missing on part of this pitch']
 
 /** Every planned descent, pitch by pitch: ground slope angle, aspect and exposure. */
@@ -19,7 +20,7 @@ export function DescentList({ descents, title, laps, note = true, picked, onPick
         <div key={k} className="descent">
           <div className="descent-head">
             <b>{title ?? 'Descent'}{descents.length > 1 ? ` ${k + 1}` : ''}{laps ? ` (×${laps + 1})` : ''}</b>
-            <span>{Math.round(d.dropM * FT).toLocaleString()}′ down · {(d.lengthM / MI).toFixed(2)} mi · max <b style={{ color: slopeColorCss(d.maxSlope) }}>{Math.round(d.maxSlope)}°</b></span>
+            <span>{Math.round(d.dropM * FT).toLocaleString()}′ down · {(d.lengthM / MI).toFixed(2)} mi · max <b style={{ color: slopeColorCss(d.maxSlope) }}>{deg(d.maxSlope)}</b></span>
           </div>
           <table className="pitches">
             <thead><tr><th>Pitch</th><th>Slope</th><th>Max</th><th>Faces</th><th>Length</th></tr></thead>
@@ -29,8 +30,8 @@ export function DescentList({ descents, title, laps, note = true, picked, onPick
                   className={[p.exposure ? `x${p.exposure}` : '', onPick ? 'pickable' : '', picked === `${k}-${i}` ? 'picked' : ''].join(' ')}
                   onClick={onPick ? () => onPick(picked === `${k}-${i}` ? null : `${k}-${i}`, picked === `${k}-${i}` ? null : p) : undefined}>
                   <td>{i + 1}{p.exposure ? (p.exposure === 2 ? ' ⚠' : p.exposure === 3 ? ' ?' : ' !') : ''}{flag?.(p) ? <span className="fc-flag" title={flag(p)!}> ⚑</span> : ''}</td>
-                  <td><i className="sw" style={{ background: slopeColorCss(p.avgSlope) }} />{Math.round(p.avgSlope)}°</td>
-                  <td>{Math.round(p.maxSlope)}°</td>
+                  <td><i className="sw" style={{ background: slopeColorCss(p.avgSlope) }} />{deg(p.avgSlope)}</td>
+                  <td>{deg(p.maxSlope)}</td>
                   <td>{p.aspect}</td>
                   <td>{Math.round(p.lengthM * FT).toLocaleString()}′</td>
                 </tr>
@@ -42,7 +43,7 @@ export function DescentList({ descents, title, laps, note = true, picked, onPick
       ))}
       {note && <p className="muted small">
         Ground slope angle under the line from the 10 m terrain model, top to bottom. Avalanches mostly start on slopes of 30° and
-        up. ! = passes below steeper slopes (runout), ⚠ = in avalanche terrain, ? = avalanche data didn’t load{flag ? ', ⚑ = on an aspect and elevation in today’s avalanche forecast' : ''}.
+        up. ! = passes below steeper slopes (runout), ⚠ = in avalanche terrain, ? = avalanche or slope data didn’t load{flag ? ', ⚑ = on an aspect and elevation in today’s avalanche forecast' : ''}.
         {onPick ? ' Tap a pitch to see it on the map.' : ''}
       </p>}
     </div>

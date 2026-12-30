@@ -63,12 +63,15 @@ const KIND_RE: [ProblemKind, RegExp][] = [
   ['wet', /wet (?:loose|slab|snow|avalanche)/i],
   ['cornice', /cornice/i],
 ]
-const ASPECT_WORDS: [RegExp, Aspect][] = [
-  [/\bnorth[- ]?east(?:ern|erly)?\b|\bNE\b/g, 'NE'], [/\bnorth[- ]?west(?:ern|erly)?\b|\bNW\b/g, 'NW'],
-  [/\bsouth[- ]?east(?:ern|erly)?\b|\bSE\b/g, 'SE'], [/\bsouth[- ]?west(?:ern|erly)?\b|\bSW\b/g, 'SW'],
-  [/\bnorth(?:ern|erly)?\b|\bN\b/g, 'N'], [/\beast(?:ern|erly)?\b|\bE\b/g, 'E'],
-  [/\bsouth(?:ern|erly)?\b|\bS\b/g, 'S'], [/\bwest(?:ern|erly)?\b|\bW\b/g, 'W'],
+// Words match in any case ("North through east facing"); letters only as capitals.
+const ASPECT_WORDS: [RegExp, RegExp, Aspect][] = [
+  [/\bnorth[- ]?east(?:ern|erly)?\b/gi, /\bNE\b/g, 'NE'], [/\bnorth[- ]?west(?:ern|erly)?\b/gi, /\bNW\b/g, 'NW'],
+  [/\bsouth[- ]?east(?:ern|erly)?\b/gi, /\bSE\b/g, 'SE'], [/\bsouth[- ]?west(?:ern|erly)?\b/gi, /\bSW\b/g, 'SW'],
+  [/\bnorth(?:ern|erly)?\b/gi, /\bN\b/g, 'N'], [/\beast(?:ern|erly)?\b/gi, /\bE\b/g, 'E'],
+  [/\bsouth(?:ern|erly)?\b/gi, /\bS\b/g, 'S'], [/\bwest(?:ern|erly)?\b/gi, /\bW\b/g, 'W'],
 ]
+/** "North Ogden", "South Fork": a capitalised compass word before another name is a place, not an aspect. */
+const isPlace = (word: string, after: string) => /^[A-Z][a-z]/.test(word) && /^ (?!Facing|Aspect|Slope|Face|Through|Thru|To\b|And\b)[A-Z][a-z]/.test(after)
 const idx = (a: Aspect) => ASPECTS.indexOf(a)
 
 /** Clockwise from a to b inclusive ("north through east to south" = N NE E SE S). */
@@ -85,8 +88,13 @@ function aspectsIn(s: string): Aspect[] {
   const clean = s.replace(/\b(north|south|east|west|north[- ]?(?:east|west)|south[- ]?(?:east|west))(?:erly)?\s+winds?\b/gi, ' ')
   const hits: { i: number; a: Aspect }[] = []
   let masked = clean
-  for (const [re, a] of ASPECT_WORDS) {
-    masked = masked.replace(re, (m, off: number) => { hits.push({ i: off, a }); return ' '.repeat(m.length) })
+  for (const [words, letters, a] of ASPECT_WORDS) {
+    for (const re of [words, letters]) {
+      masked = masked.replace(re, (m, off: number) => {
+        if (!isPlace(m, clean.slice(off + m.length, off + m.length + 12))) hits.push({ i: off, a })
+        return ' '.repeat(m.length)
+      })
+    }
   }
   hits.sort((x, y) => x.i - y.i)
   const out = new Set<Aspect>()
@@ -143,8 +151,9 @@ export function parseForecast(text: string, source: AvyForecast['source'], date 
   // Overall: the highest rating said about danger (or the highest band).
   let overall = bands.reduce((m, b) => Math.max(m, b.rating), -1)
   // "The avalanche danger is MODERATE", "CONSIDERABLE avalanche danger": the forecast's own words,
-  // so a whole web page (with its danger-scale legend) doesn't read as Extreme.
-  if (overall < 0) {
+  // so a whole web page (with its danger-scale legend) doesn't read as Extreme. Read even when there
+  // are ratings by elevation: "LOW below 8,000 ft" must not hide "the danger is HIGH" up top.
+  {
     for (const m of t.matchAll(/\bdanger (?:is|remains|rises to|will be|of)\s+(low|moderate|considerable|high|extreme)\b|\b(low|moderate|considerable|high|extreme)\s+(?:avalanche\s+)?danger\b|\bforecast\b[^.]{0,60}\bis\s+(low|moderate|considerable|high|extreme)\b/gi)) {
       overall = Math.max(overall, ratingOf(m[1] ?? m[2] ?? m[3]))
     }
@@ -307,7 +316,8 @@ export function alignRoute(fc: AvyForecast, all: RouteSample[], skied: RouteSamp
   const lo = Math.min(...eles), hi = Math.max(...eles)
   const rLo = ratingAt(fc, lo), rHi = ratingAt(fc, hi)
   const rangeTxt = `${Math.round(lo / 10) * 10 | 0}–${Math.round(hi / 10) * 10 | 0} ft`.replace(/(\d)(?=(\d{3})+(?!\d))/g, '$1,')
-  lines.push({
+  if (!eles.length) lines.push({ level: 'warn', text: `Elevations didn’t load for this route, so this uses the forecast’s highest danger: ${RATING_NAMES[rHi]}.` })
+  else lines.push({
     level: rHi >= 2 ? 'warn' : 'ok',
     text: rLo === rHi ? `Route ${rangeTxt}: ${RATING_NAMES[rHi]} danger the whole way.` : `Route ${rangeTxt}: ${RATING_NAMES[rLo]} below ${fc.bands.find((b) => b.maxFt < 99999)?.maxFt.toLocaleString() ?? ''} ft, ${RATING_NAMES[rHi]} above.`,
   })

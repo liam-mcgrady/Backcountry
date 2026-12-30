@@ -60,14 +60,16 @@ export function sharedRoute(): { name: string; waypoints: LngLat[]; note: string
 }
 
 /** Open the phone's share sheet (Messages, AirDrop…), or copy the link where that isn't available. */
-export async function shareLink(title: string, text: string, url: string): Promise<'shared' | 'copied' | 'cancelled'> {
+export async function shareLink(title: string, text: string, url: string): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {
   if (navigator.share) {
     try { await navigator.share({ title, text, url }); return 'shared' } catch (e) {
       if ((e as Error).name === 'AbortError') return 'cancelled'
     }
   }
-  await navigator.clipboard.writeText(`${text}\n${url}`)
-  return 'copied'
+  try {
+    await navigator.clipboard.writeText(`${text}\n${url}`)
+    return 'copied'
+  } catch { return 'failed' }
 }
 
 // ---- Tour import links ----------------------------------------------------------------
@@ -110,12 +112,19 @@ export function tourLink(t: LinkedTour) {
   return `${location.origin}${import.meta.env.BASE_URL}#tour=${parts.map(encodeURIComponent).join(',')}`
 }
 
-/** A tour in this page's #tour= link, if any. */
+/** A link cut short or changed on the way (a lone "%", a missing part) is no tour, not a crash. */
+function readTour(hash: string): LinkedTour | null {
+  try {
+    const t = linkedTour(hash)
+    return t && t.points.every((p) => Number.isFinite(p.t + p.lat + p.lng)) ? t : null
+  } catch { return null }
+}
+
 /** Several tours in one link: #tours=<tour>;<tour>… (each as in #tour=). */
 export function linkedTours(hash = location.hash): LinkedTour[] {
   const m = hash.match(/^#tours=(.+)$/)
-  if (m) return m[1].split(';').map((x) => linkedTour(`#tour=${x}`)).filter((x): x is LinkedTour => !!x)
-  const one = linkedTour(hash)
+  if (m) return m[1].split(';').map((x) => readTour(`#tour=${x}`)).filter((x): x is LinkedTour => !!x)
+  const one = readTour(hash)
   return one ? [one] : []
 }
 
@@ -123,6 +132,7 @@ export function toursLink(ts: LinkedTour[]) {
   return `${location.origin}${import.meta.env.BASE_URL}#tours=${ts.map((t) => tourLink(t).split('#tour=')[1]).join(';')}`
 }
 
+/** A tour in this page's #tour= link, if any. Throws on a damaged link: use linkedTours(). */
 export function linkedTour(hash = location.hash): LinkedTour | null {
   const m = hash.match(/^#tour=(.+)$/)
   if (!m) return null

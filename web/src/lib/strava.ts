@@ -41,7 +41,11 @@ export function takeCallback(): string | null {
   const ok = h.match(/^#strava=([\w-]+)$/), bad = h.match(/^#strava-error=(.*)$/)
   if (!ok && !bad) return null
   window.history.replaceState(null, '', location.pathname + location.search)
-  if (bad) return `Strava didn’t connect: ${decodeURIComponent(bad[1])}`
+  if (bad) {
+    let why = bad[1]
+    try { why = decodeURIComponent(why) } catch { /* garbled: show it as it came */ }
+    return `Strava didn’t connect: ${why}`
+  }
   try {
     const json = decodeURIComponent(escape(atob(ok![1].replace(/-/g, '+').replace(/_/g, '/'))))
     const t = JSON.parse(json) as Tokens
@@ -106,6 +110,8 @@ export function syncStrava(alpha: number, opts: { force?: boolean; onProgress?: 
       const list = await api<Activity[]>(`athlete/activities?after=${after}&per_page=50`)
       let newest = s.lastSync ?? 0
       for (const a of list.sort((x, y) => Date.parse(x.start_date) - Date.parse(y.start_date))) {
+        // Already looked at last time (the request overlaps by a minute): don't bring back a deleted tour.
+        if (s.lastSync && Date.parse(a.start_date) <= s.lastSync) continue
         newest = Math.max(newest, Date.parse(a.start_date))
         if (!sports.has(a.sport_type) || (await dbGet('tours', `strava-${a.id}`))) continue
         opts.onProgress?.(`Importing “${a.name}”…`)

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PRESETS, presetMessage, type Fix } from './sos'
+import { PRESETS, latestTrip, loadSosContacts, presetMessage, type Fix } from './sos'
 import { SPORTS, SPORT_IDS, aWho } from './sport'
-import { isOvernight, newTrip, overdueDate, overdueICS, planMessage, turnaroundDate, type TripPlan } from './trip'
+import { isOvernight, newTrip, overdueDate, overdueICS, planMessage, shareText, timeProblems, turnaroundDate, type TripPlan } from './trip'
 
 beforeEach(() => vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} }))
 
@@ -63,5 +63,57 @@ describe('overnight trips', () => {
   it('does not carry the return day into the next plan, but keeps the sport', () => {
     expect(newTrip(t).returnDate).toBeUndefined()
     expect(newTrip(t).sport).toBe('camp')
+  })
+})
+
+describe('dates and times', () => {
+  const now = new Date('2027-01-08T06:00:00').getTime()
+  it('accepts a plan that is still ahead', () => expect(timeProblems(trip(), now)).toEqual([]))
+  it('catches a plan left from an earlier day, whose alarm would never go off', () => {
+    expect(timeProblems(trip({ date: '2027-01-07' }), now)).toEqual(['a day and overdue time that haven’t passed yet'])
+    expect(timeProblems(trip({ date: '2027-01-07', returnDate: '2027-01-08' }), now)).toEqual([])
+  })
+  it('catches cleared fields', () => {
+    expect(timeProblems(trip({ date: '', turnaround: '' }), now)).toEqual(['a start day', 'a turnaround time'])
+  })
+  it('catches an overdue time before turnaround', () => {
+    expect(timeProblems(trip({ overdue: '12:00' }), now)).toEqual(['an overdue time later than turnaround'])
+  })
+})
+
+describe('sharing', () => {
+  const file = {} as File
+  it('says when the reminder file did not go out', async () => {
+    vi.stubGlobal('navigator', { share: async () => {} })
+    expect(await shareText('hi', file)).toBe('text-only')
+    expect(await shareText('hi')).toBe('shared')
+    vi.stubGlobal('navigator', { share: async () => {}, canShare: () => true })
+    expect(await shareText('hi', file)).toBe('shared')
+  })
+  it('does not claim to have copied when it could not', async () => {
+    vi.stubGlobal('navigator', {})
+    expect(await shareText('hi')).toBe('failed')
+    vi.stubGlobal('navigator', { clipboard: { writeText: async () => {} } })
+    expect(await shareText('hi')).toBe('copied')
+  })
+})
+
+describe('emergency contacts', () => {
+  const sam = { name: 'Sam', phone: '555' }
+  const stored = (trips: TripPlan[], contacts: unknown) => vi.stubGlobal('localStorage', { getItem: (k: string) => JSON.stringify(k.includes('trips') ? trips : contacts) })
+  it('uses the newest trip, not the oldest', () => {
+    stored([trip({ id: 'old', status: 'done' }), trip({ id: 'new', status: 'done', contacts: [sam] })], null)
+    expect(latestTrip()?.id).toBe('new')
+    expect(loadSosContacts()).toEqual([sam])
+  })
+  it('ignores blank saved contacts', () => {
+    stored([trip({ contacts: [sam] })], [{ name: '', phone: '' }])
+    expect(loadSosContacts()).toEqual([sam])
+  })
+  it('keeps saved contacts, and a deliberately empty list', () => {
+    stored([trip({ contacts: [sam] })], [{ name: 'Lee', phone: '777' }])
+    expect(loadSosContacts()).toEqual([{ name: 'Lee', phone: '777' }])
+    stored([trip({ contacts: [sam] })], [])
+    expect(loadSosContacts()).toEqual([])
   })
 })

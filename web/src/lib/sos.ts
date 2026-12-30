@@ -13,15 +13,18 @@ const KEY = 'backcountry.sosContacts.v1'
 export function loadSosContacts(): Contact[] {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Contact[] | null
-    if (saved) return saved
+    // Blank rows (someone tapped "Add contacts" and stopped) must not hide the trip plan's contacts.
+    if (saved && (!saved.length || saved.some((c) => c.phone.trim()))) return saved
+    if (saved) return [...saved.filter((c) => c.name.trim()), ...tripContacts()]
   } catch { /* fall through */ }
-  return latestTrip()?.contacts.filter((c) => c.phone) ?? []
+  return tripContacts()
 }
+const tripContacts = () => latestTrip()?.contacts.filter((c) => c.phone.trim()) ?? []
 export const saveSosContacts = (c: Contact[]) => localStorage.setItem(KEY, JSON.stringify(c))
 
 export function latestTrip(): TripPlan | undefined {
   const trips = loadTrips()
-  return trips.find((t) => t.status === 'active') ?? trips[0]
+  return trips.find((t) => t.status === 'active') ?? trips.at(-1) // newest last
 }
 
 export type Fix = { lat: number; lng: number; accuracyM: number; elevM: number | null; at: number }

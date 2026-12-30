@@ -28,7 +28,7 @@ const keepPage = () => sessionStorage.setItem('sw-reloaded', '1')
 // URLs already imported this session (module level, so a re-subscribe never imports twice).
 const seen = new Set<string>()
 
-export function listenForOpenedFiles(onFiles: (files: File[]) => void): () => void {
+export function listenForOpenedFiles(onFiles: (files: File[]) => void, onFailed: (name: string) => void): () => void {
   const cleanups: (() => void)[] = []
 
   if (Capacitor.isNativePlatform()) {
@@ -40,7 +40,9 @@ export function listenForOpenedFiles(onFiles: (files: File[]) => void): () => vo
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         onFiles([new File([await res.blob()], nameFromUrl(url))])
       } catch (e) {
-        console.warn('Could not read opened file', url, e)
+        console.warn('Could not read opened file', e)
+        seen.delete(url) // so opening it again tries again
+        onFailed(nameFromUrl(url))
       }
     }
     const handle = App.addListener('appUrlOpen', ({ url }) => { void take(url) })
@@ -55,8 +57,9 @@ export function listenForOpenedFiles(onFiles: (files: File[]) => void): () => vo
   lq?.setConsumer(async ({ files }) => {
     if (!files?.length) return
     keepPage()
-    const got = await Promise.all(files.map((h) => h.getFile()))
-    onFiles(got.filter((f) => TRACK_FILE_RE.test(f.name) || f.size > 0))
+    const got = await Promise.all(files.map((h) => h.getFile().catch(() => { onFailed(h.name); return null })))
+    const ok = got.filter((f): f is File => !!f && (TRACK_FILE_RE.test(f.name) || f.size > 0))
+    if (ok.length) onFiles(ok)
   })
 
   const q = new URLSearchParams(location.search)
@@ -74,7 +77,7 @@ export function listenForOpenedFiles(onFiles: (files: File[]) => void): () => vo
         await cache.delete(req)
       }
       if (files.length) onFiles(files)
-    })().catch(() => {})
+    })().catch(() => onFailed('the shared file'))
   }
 
   return () => cleanups.forEach((c) => c())

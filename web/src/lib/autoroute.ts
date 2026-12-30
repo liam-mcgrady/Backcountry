@@ -73,7 +73,7 @@ export class Heap {
   get size() { return this.ids.length }
 }
 
-/** Douglas–Peucker in grid units. */
+/** Douglas–Peucker in grid units, by distance to each segment, so loops and out-and-backs keep their shape. */
 export function simplify(pts: [number, number][], tol: number): [number, number][] {
   if (pts.length < 3) return pts
   const keep = new Uint8Array(pts.length)
@@ -82,10 +82,12 @@ export function simplify(pts: [number, number][], tol: number): [number, number]
   while (stack.length) {
     const [a, b] = stack.pop()!
     const [x1, y1] = pts[a], [x2, y2] = pts[b]
-    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1
+    const dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy
     let best = -1, bd = 0
     for (let i = a + 1; i < b; i++) {
-      const d = Math.abs(dy * pts[i][0] - dx * pts[i][1] + x2 * y1 - y2 * x1) / len
+      const px = pts[i][0] - x1, py = pts[i][1] - y1
+      const f = len2 ? Math.max(0, Math.min(1, (px * dx + py * dy) / len2)) : 0
+      const d = Math.hypot(px - f * dx, py - f * dy)
       if (d > bd) { bd = d; best = i }
     }
     if (bd > tol && best > 0) { keep[best] = 1; stack.push([a, best], [best, b]) }

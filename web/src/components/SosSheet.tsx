@@ -92,7 +92,7 @@ export function SosSheet({ onClose }: { onClose: () => void }) {
 
       <h3>Emergency contacts</h3>
       {contacts.length > 0 && !editing && (
-        <p className="small">{contacts.map((c) => `${c.name || 'Contact'} (${c.phone})`).join(', ')}</p>
+        <p className="small">{contacts.map((c) => `${c.name || 'Contact'} (${c.phone || 'no number'})`).join(', ')}</p>
       )}
       {editing ? (
         <div className="stack">
@@ -105,7 +105,7 @@ export function SosSheet({ onClose }: { onClose: () => void }) {
           ))}
           <div className="row">
             <button onClick={() => setC([...contacts, { name: '', phone: '' }])}><Plus size={15} /> Add contact</button>
-            <button className="primary" onClick={() => setEditing(false)}>Done</button>
+            <button className="primary" onClick={() => { setC(contacts.filter((c) => c.name.trim() || c.phone.trim())); setEditing(false) }}>Done</button>
           </div>
         </div>
       ) : (

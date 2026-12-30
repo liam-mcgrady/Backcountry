@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Sheet } from './Sheet'
 import { Profile } from './Profile'
 import { importTrackFile } from '../lib/importTrack'
-import { dbAll, dbDelete, dbPut } from '../lib/db'
-import { analyseTour, dur, ft, mi, type Tour } from '../lib/tour'
+import { dbAll, dbDelete, dbPut, saveFailedText } from '../lib/db'
+import { analyseTour, dur, ft, mi, trackedS, type Tour } from '../lib/tour'
 import { ASPECTS } from '../lib/terrain'
 import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import type { FieldNote } from '../lib/notes'
 import { RecordStart } from './RecordCard'
 import { getRecording } from '../lib/recorder'
 import { tourSamples } from './FlyThrough'
-import { linkedTour } from '../lib/share'
+import { linkedTours } from '../lib/share'
 import { StravaCard } from './StravaCard'
 import type { RouteSample } from '../lib/route'
 
@@ -37,16 +37,18 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
     dbAll<Tour>('tours').then((t) => {
       setTours(t.sort((a, b) => b.points[0].t - a.points[0].t))
       const o = openId && t.find((x) => x.id === openId)
-      if (o) { setSel(o); onShow(o) }
-    })
+      if (o) void open(o)
+    }).catch(() => setBusy('Your tours didn’t load. Close the app and open it again.'))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = async (t: Tour) => {
-    // Re-analyse if the runout setting changed since it was saved.
-    if (!t.analysis || t.analysis.alpha !== alpha) {
+    // Re-analyse if the runout setting changed since it was saved, or avalanche data was missing then.
+    if (!t.analysis || t.analysis.alpha !== alpha || t.analysis.unknownS) {
       setBusy('Analysing…')
-      t = { ...t, analysis: await analyseTour(t.points, alpha) }
-      await dbPut('tours', t)
+      try {
+        t = { ...t, analysis: await analyseTour(t.points, alpha) }
+      } catch (e) { return setBusy(`Couldn’t analyse ${t.name}: ${(e as Error).message}`) }
+      await dbPut('tours', t).catch(() => {}) // worked out again next time
       setTours((all) => all.map((x) => (x.id === t.id ? t : x)))
       setBusy('')
     }
@@ -54,29 +56,33 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
     onShow(t)
   }
 
-  const importFiles = async (files: FileList) => {
-    for (const f of Array.from(files)) {
+  const importFiles = async (files: File[]) => {
+    const failed: string[] = []
+    for (const f of files) {
       try {
         const tour = await importTrackFile(f, alpha, setBusy)
         setTours((all) => [tour, ...all].sort((a, b) => b.points[0].t - a.points[0].t))
         setSel(tour)
         onShow(tour)
-        setBusy('')
       } catch (e) {
-        setBusy(`Couldn't import ${f.name}: ${(e as Error).message}`)
+        failed.push(`Couldn't import ${f.name}: ${(e as Error).message}`)
       }
     }
+    setBusy(failed.join('. '))
   }
 
   if (sel?.analysis) {
     const a = sel.analysis
     const tourNotes = notes.filter((n) => n.createdAt >= a.startT && n.createdAt <= a.endT)
     const unknownS = a.unknownS ?? 0
-    const clearS = Math.max(0, a.durationS - a.avalancheS - a.exposedS - unknownS)
+    const tracked = trackedS(sel.points)
+    const clearS = Math.max(0, tracked - a.avalancheS - a.exposedS - unknownS)
+    const stoppedS = Math.max(0, a.durationS - tracked)
     const maxAsp = Math.max(1, ...Object.values(a.descentAspects))
     return (
       <Sheet title={sel.name} onClose={() => { setSel(null); onShow(null); onClose() }}>
         <button className="link" onClick={() => { setSel(null); onShow(null) }}>← All tours</button>
+        {busy && <p className="small" role="alert">{busy}</p>}
         <p className="muted">{fmtDate(a.startT)} · {fmtTime(a.startT)}–{fmtTime(a.endT)}{sel.sport ? ` · ${sel.sport}` : ''}</p>
         <div className="stack">
           <button className="primary" onClick={() => onFly(tourSamples(sel.points, a.exposure), sel.name, {
@@ -106,10 +112,11 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
           <b style={{ color: EXPOSURE_LINE_COLORS[1] }}>{dur(a.exposedS)}</b> below it ·{' '}
           <b style={{ color: EXPOSURE_LINE_COLORS[0] }}>{dur(clearS)}</b> clear
           {unknownS > 0 && <> · <b style={{ color: EXPOSURE_LINE_COLORS[3] }}>{dur(unknownS)}</b> not checked (avalanche data didn’t load)</>}
+          {stoppedS >= 60 && <> · {dur(stoppedS)} with no GPS points (paused or stopped), not counted</>}
         </p>
         <p className="muted">
-          Steepest slope under your skin track: {a.maxSlopeClimb?.toFixed(0) ?? '–'}°. Steepest on the way down:{' '}
-          {a.maxSlopeDescent?.toFixed(0) ?? '–'}°. Computed with the {a.alpha}° runout setting from about 46 ft terrain data,
+          Steepest slope under your skin track: {a.maxSlopeClimb != null ? `${a.maxSlopeClimb.toFixed(0)}°` : '–'}. Steepest on the way down:{' '}
+          {a.maxSlopeDescent != null ? `${a.maxSlopeDescent.toFixed(0)}°` : '–'}. Computed with the {a.alpha}° runout setting from about 46 ft terrain data,
           so treat these as approximate.
         </p>
 
@@ -180,7 +187,7 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
         <div className="stack"><button className="primary" onClick={onShowAll}>See all tours &amp; planned routes on the map</button></div>
       )}
       <input ref={fileRef} type="file" accept=".fit,.gpx,.zip,application/octet-stream,application/gpx+xml,application/zip" multiple hidden
-        onChange={(e) => { if (e.target.files?.length) importFiles(e.target.files); e.target.value = '' }} />
+        onChange={(e) => { if (e.target.files?.length) void importFiles([...e.target.files]); e.target.value = '' }} />
       <h3>Record with this phone</h3>
       {getRecording() ? (
         <p className="muted">A recording is running. Close this panel to see it.</p>
@@ -197,11 +204,11 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
         <button onClick={() => fileRef.current?.click()}>Import a Garmin .FIT / .ZIP or .GPX file</button>
         <button onClick={async () => {
           const link = window.prompt('Paste a tour link (…/Backcountry/#tour=…)')
-          const lt = link ? linkedTour(link.slice(link.indexOf('#'))) : null
+          const lt = link?.includes('#') ? linkedTours(link.slice(link.indexOf('#')).trim())[0] : null
           if (!lt || lt.points.length < 10) { if (link) setBusy('That doesn’t look like a tour link.'); return }
           setBusy(`Analysing ${lt.name}…`)
           const tour: Tour = { id: `link-${lt.points[0].t}`, name: lt.name, source: 'link', sport: 'Backcountry ski', importedAt: new Date().toISOString(), points: lt.points, analysis: await analyseTour(lt.points, alpha) }
-          await dbPut('tours', tour)
+          try { await dbPut('tours', tour) } catch { return setBusy(saveFailedText('The tour')) }
           setTours((all) => [tour, ...all.filter((x) => x.id !== tour.id)].sort((a, b) => b.points[0].t - a.points[0].t))
           setSel(tour); onShow(tour); setBusy('')
         }}>Paste a tour link</button>
