@@ -3,6 +3,12 @@
 Choices that later agents must respect, newest first. Three to six lines each. Leave out routine
 work, and anything private: this repository is public.
 
+## 2026-12-30: No limit on bug fixes
+
+Liam asked for every bug that can be found to be fixed, with no limit. Claude Code's daily run looks for bugs itself
+as well as using Copilot's review, and opens one pull request per confirmed bug however many are waiting. Each bug
+must still be shown to be real, and safety-critical changes still need Liam's approval.
+
 ## 2026-12-29: Each route gets its own zone's avalanche danger
 
 The detailed forecast (`avyforecast.ts`) is for the Salt Lake mountains only. `forecastForRoute` in

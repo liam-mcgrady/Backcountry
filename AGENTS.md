@@ -24,19 +24,23 @@ same claim rule.
 The same steps every day, weekends included. The run starts at 6:39 AM in Denver, so pull requests are ready
 for Liam to review by about 7:00 AM:
 
-1. Claude Code starts Copilot's review (`.github/workflows/nightly-review.yml`) and waits for it.
+1. Claude Code starts Copilot's review (`.github/workflows/nightly-review.yml`) and picks up what it finds.
 2. Claude Code sorts the open issues that have no `agent:` label and were filed by Liam, Copilot's review or
    Claude Code. Clear ones get `agent:ready`.
-3. Claude Code checks each issue is real, fixes the most important ones and opens pull requests, up to three
-   waiting for Liam at a time.
-4. Copilot reviews each new pull request (`.github/workflows/pr-review.yml`). Claude Code checks its findings
+3. Claude Code looks for bugs itself: it reads recent changes and one area of the app closely, and tries the
+   running app at phone size. It files an issue for each bug it confirms.
+4. Claude Code fixes every confirmed bug, most important first, one pull request each. There is no limit on how
+   many bug fixes can wait for Liam. Other work, such as tests and cleanup, starts only while fewer than three
+   pull requests for it are open. Safety-critical changes still need Liam's approval first.
+5. Copilot reviews each new pull request (`.github/workflows/pr-review.yml`). Claude Code checks its findings
    and fixes the ones that are real.
-5. Liam merges. Merging runs lint and tests again before the live site updates.
+6. Liam merges. Merging runs lint and tests again before the live site updates.
 
 ## Before you start any work
 
 1. Look at the open issues, open pull requests, and `agent/*` and `claude/*` branches. If someone is
-   already on the same problem or the same files, help there or pick something else.
+   already on the same problem or the same lines, help there or pick something else. Sharing a file is fine
+   when the changes don't touch each other.
 2. If an open issue has the label `agent:pause`, stop. That is Liam's off switch.
 3. Read [docs/agents/decisions.md](docs/agents/decisions.md) so you don't reopen settled choices.
 
