@@ -6,6 +6,7 @@ import {
 } from '../lib/notes'
 import { ASPECTS } from '../lib/terrain'
 import { shareText } from '../lib/trip'
+import { saveFailedText } from '../lib/db'
 
 function PhotoThumb({ id }: { id: string }) {
   const [url, setUrl] = useState<string | null>(null)
@@ -31,12 +32,14 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
 }) {
   const [edit, setEdit] = useState<FieldNote | null>(() => notes.find((n) => n.id === openId) ?? null)
   const [gpsMsg, setGpsMsg] = useState('')
+  const [msg, setMsg] = useState('')
+  useEffect(() => { setMsg('') }, [edit?.id])
   const photoRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const n = notes.find((x) => x.id === openId)
     if (n) setEdit(n)
-  }, [openId, notes])
+  }, [openId]) // eslint-disable-line react-hooks/exhaustive-deps -- saving changes `notes`, and must not reopen the note
 
   useEffect(() => {
     if (newAt) setEdit(blankNote(newAt))
@@ -159,7 +162,7 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
                   <option value="">–</option>{['Calm', 'Light', 'Moderate', 'Strong', 'Extreme'].map((t) => <option key={t}>{t}</option>)}
                 </select>
               </label>
-              <label className="field">Temp (°F)<input inputMode="numeric" value={edit.tempF ?? ''} onChange={(e) => set('tempF', num(e.target.value))} /></label>
+              <label className="field">Temp (°F)<input type="number" value={edit.tempF ?? ''} onChange={(e) => set('tempF', num(e.target.value))} /></label>
             </div>
             <input placeholder="Precip (e.g. S1, light snow; blowing snow off ridges)" value={edit.precip ?? ''} onChange={(e) => set('precip', e.target.value)} />
           </>
@@ -175,15 +178,25 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
               const f = e.target.files?.[0]
               e.target.value = ''
               if (f) {
-                const id = await savePhoto(f)
-                setEdit((cur) => (cur ? { ...cur, photoIds: [...cur.photoIds, id] } : cur))
+                try {
+                  const id = await savePhoto(f)
+                  setEdit((cur) => (cur ? { ...cur, photoIds: [...cur.photoIds, id] } : cur))
+                  setMsg('')
+                } catch { setMsg(saveFailedText('The photo')) }
               }
             }} />
         </div>
 
+        {msg && <p className="small" role="alert">{msg}</p>}
         <div className="stack">
-          <button className="primary" onClick={async () => { await persist(edit); setEdit(null) }}>Save note</button>
-          <button onClick={() => shareText(noteText(edit))}>Share as text</button>
+          <button className="primary" onClick={async () => {
+            try { await persist(edit); setEdit(null) } catch { setMsg(saveFailedText('This note')) }
+          }}>Save note</button>
+          <button onClick={async () => {
+            const r = await shareText(noteText(edit))
+            if (r === 'copied') setMsg('Note copied: paste it into a message.')
+            if (r === 'failed') setMsg('Couldn’t share or copy the note.')
+          }}>Share as text</button>
           {isSaved && (
             <button className="danger" onClick={async () => {
               if (!confirm('Delete this note?')) return

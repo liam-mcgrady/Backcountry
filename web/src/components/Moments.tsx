@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ImagePlus, Pencil, Play, Trash2, X } from 'lucide-react'
 import { toMedia, type Moment } from '../lib/moments'
+import { saveFailedText } from '../lib/db'
 
 /** Object URLs for a moment's media, released when it goes away. */
 function useUrls(m: Moment | null) {
@@ -50,11 +51,12 @@ export function MomentCard({ m, startAt, onContinue, onEdit, onDelete }: {
 export function MomentEditor({ m, startAt, onSave, onCancel }: {
   m: Moment
   startAt?: Date | null
-  onSave: (m: Moment) => void
+  onSave: (m: Moment) => Promise<void>
   onCancel: () => void
 }) {
   const [note, setNote] = useState(m.note)
   const [media, setMedia] = useState(m.media)
+  const [failed, setFailed] = useState(false)
   const urls = useUrls(useMemo(() => ({ ...m, media }), [m, media]))
   return (
     <div className="moment-card glass-light">
@@ -79,7 +81,8 @@ export function MomentEditor({ m, startAt, onSave, onCancel }: {
         <input type="file" accept="image/*,video/*" multiple hidden
           onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; setMedia([...media, ...fs.map(toMedia)]) }} />
       </label>
-      <button className="primary" disabled={!note.trim() && !media.length} onClick={() => onSave({ ...m, note: note.trim(), media })}>Save moment</button>
+      {failed && <p className="small err" role="alert">{saveFailedText('This moment')}</p>}
+      <button className="primary" disabled={!note.trim() && !media.length} onClick={() => { setFailed(false); onSave({ ...m, note: note.trim(), media }).catch(() => setFailed(true)) }}>Save moment</button>
     </div>
   )
 }

@@ -154,7 +154,7 @@ table.pitches tr.x2 td { background: #fdecec; color: var(--bad); font-weight: 60
 .alertbar.nodata { background: #e2e8f0; color: #334155; }
 .alertbar.l3 { background: #d61928; color: #fff; animation: alertpulse 1s ease-in-out 3; }
 @keyframes alertpulse { 50% { transform: scale(1.03); } }
-.fab.field { background: var(--accent); color: #fff; }
+.fab.field { display: grid; background: var(--accent); color: #fff; }
 .fab.field.on { background: #d61928; color: #fff; }
 .fc-card { border: 1px solid var(--line, #dfe6d9); border-radius: 12px; padding: 10px 12px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
 .fc-head { display: flex; justify-content: space-between; align-items: center; }

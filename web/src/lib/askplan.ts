@@ -3,7 +3,7 @@
 // the device: a keyword parser and a small catalog of known tours, routed and checked
 // with the same terrain/exposure model as the rest of the app.
 import { findRoute } from './exposure'
-import { analyseRoute, descentsOf, type Descent, type LngLat, type RouteAnalysis, type RouteSample } from './route'
+import { analyseRoute, bridgedEle, descentsOf, type Descent, type LngLat, type RouteAnalysis, type RouteSample } from './route'
 import { clockTime, daylight, type Daylight } from './sun'
 import { findFaces, type Face } from './faces'
 import { fetchPointForecast, type Period, type PointForecast } from './weather'
@@ -142,13 +142,14 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
   else if (/full.?day|all.?day/.test(t)) { targetHours = 6; understood.push('a full day') }
 
   let climbRate: number | null = null, descentRate: number | null = null
-  if (/fit|good shape|in shape|aerobic|strong|fast/.test(t)) { climbRate = 5; understood.push('fit group (faster climbing)') }
+  if (/\bfit\b|good shape|\bin shape|aerobic|strong|\bfast\b/.test(t)) { climbRate = 5; understood.push('fit group (faster climbing)') }
   else if (/slow|out of shape|unfit|easy pace/.test(t)) { climbRate = 3; understood.push('relaxed pace') }
   if (/good skiers?|strong skiers?|expert skiers?|ski well/.test(t)) { descentRate = 12; understood.push('good skiers') }
 
-  const T = '(noon|midday|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)'
-  const sm = t.match(new RegExp(`(?:start|leave|begin|head(?:ing)? out|go)\\w*\\s*(?:at|around|about|by|near|~)?\\s*${T}`))
-  const em = t.match(new RegExp(`(?:end|finish|done|back|wrap)\\w*\\s*(?:up\\s*)?(?:at|around|about|by|near|~)?\\s*${T}(?:\\s*(?:-|–|to|or)\\s*${T})?`))
+  // A clock time, not a length ("a good 5 hour tour", "back in 3 miles").
+  const T = '(noon|midday|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)(?![\\d:,.]*\\d|\\s*(?:-|to)?\\s*\\d*\\s*(?:h|hrs?|hours?|mi|miles?|ft|feet|foot|laps?)\\b)'
+  const sm = t.match(new RegExp(`\\b(?:start(?:ing|s)?|leav(?:e|ing)|begin(?:ning)?|head(?:ing)? out|go(?:ing)?)\\b\\s*(?:at|around|about|by|near|~)?\\s*${T}`))
+  const em = t.match(new RegExp(`\\b(?:end(?:ing)?|finish(?:ed|ing)?|done|back|wrap(?:ping)?)\\b\\s*(?:up\\s*)?(?:at|around|about|by|near|~)?\\s*${T}(?:\\s*(?:-|–|to|or)\\s*${T})?`))
   const startMin = sm ? clockMin(sm[1], false) : null
   const endMin = em ? clockMin(em[1], true) : null
   const endMaxMin = em?.[2] ? clockMin(em[2], true) : endMin
@@ -165,7 +166,7 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
 
   let day: 0 | 1 = now.getHours() >= 15 ? 1 : 0
   if (/tomorrow|tmr|tmrw/.test(t)) day = 1
-  else if (/today|this morning|now/.test(t)) day = 0
+  else if (/today|this morning|\bnow\b/.test(t)) day = 0
   understood.push(day ? 'tomorrow' : 'today')
 
   return { text, level, area, maxClimbFt, minClimbFt, maxMiles, wants, day, targetHours, climbRate, descentRate, fun, startMin, endMin, endMaxMin, maxHours, understood }
@@ -258,11 +259,12 @@ export function buildItinerary(legs: Leg[], climb: number, descend: number, tran
   legs.forEach((leg, k) => {
     if (!leg.samples.length) return
     if (k && samples.length) { t += transitionS; samples.push({ ...samples.at(-1)! }); times.push(t) }
+    const z = bridgedEle(leg.samples)
     leg.samples.forEach((s, i) => {
       if (i) {
         const p = leg.samples[i - 1]
         const dd = Math.abs(s.d - p.d)
-        const dz = (s.ele ?? 0) - (p.ele ?? 0)
+        const dz = z[i] - z[i - 1]
         d += dd
         t += leg.mode === 'up'
           ? ((dd / 1000 + Math.max(0, dz) / 100) / climb) * 3600
@@ -277,6 +279,8 @@ export function buildItinerary(legs: Leg[], climb: number, descend: number, tran
 
 export type FacePlan = {
   face: Face
+  /** The face and the ground around it stay under this slope angle. */
+  underDeg: number
   approachH: number
   faceSkiH: number
   lapSkinH: number
@@ -291,8 +295,9 @@ const LAP_TRANSITION_H = 7 / 60
 /** Munter time for a stretch of samples: climbing it, and skiing it back down. */
 function munter(samples: RouteSample[], i: number, j: number, climb: number, descend: number) {
   let up = 0
+  const z = bridgedEle(samples)
   for (let k = i + 1; k <= j; k++) {
-    const dz = (samples[k].ele ?? 0) - (samples[k - 1].ele ?? 0)
+    const dz = z[k] - z[k - 1]
     if (dz > 0) up += dz
   }
   const units = (samples[j].d - samples[i].d) / 1000 + up / 100
@@ -305,7 +310,7 @@ function munter(samples: RouteSample[], i: number, j: number, climb: number, des
  */
 function findLap(samples: RouteSample[], level: Level, climb: number, descend: number): Lap | null {
   const cap = level === 'beginner' ? 30 : level === 'intermediate' ? 35 : 90
-  const ok = (s: RouteSample) => s.exposure === 0 && (s.slope ?? 0) < cap && s.ele != null
+  const ok = (s: RouteSample) => s.exposure === 0 && s.slope != null && s.slope < cap && s.ele != null
   let best: Lap | null = null
   // Try each clean high point as the top, walk down the track while it stays clean.
   for (let top = samples.length - 1; top > 0; top--) {
@@ -400,7 +405,8 @@ const pathUp = (a: RouteAnalysis, climb: number) => munter(a.samples, 0, a.sampl
 
 /** Build the steeper-face variant of a tour: approach, face laps, exit. */
 async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: number, descentRate: number, fc: AvyForecast | null, faceMax: number): Promise<Candidate | null> {
-  const faces = await findFaces(b.path, alpha, { maxSlope: r.level === 'advanced' ? 45 : faceMax, radiusM: 1000 })
+  const underDeg = r.level === 'advanced' ? 45 : faceMax
+  const faces = await findFaces(b.path, alpha, { maxSlope: underDeg, radiusM: 1000 })
   for (const face of faces) {
     // Skip faces on today's problem aspects at their elevation (the forecast's "where").
     if (fc) {
@@ -452,7 +458,7 @@ async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: n
       upH: approachH, downH: exitH, baseH, laps, lap: null, totalH,
       descents: descentsOf(aExit.samples, { reverse: true }),
       lapDescents: descentsOf(aFace.samples),
-      face: { face, approachH, faceSkiH, lapSkinH, exitH, skinBack: skin.path },
+      face: { face, underDeg, approachH, faceSkiH, lapSkinH, exitH, skinBack: skin.path },
       itinerary: buildItinerary([
         { samples: aApp.samples, mode: 'up' }, { samples: aFace.samples, mode: 'down' },
         ...Array.from({ length: laps }, () => [{ samples: aSkin.samples, mode: 'up' as const }, { samples: aFace.samples, mode: 'down' as const }]).flat(),
