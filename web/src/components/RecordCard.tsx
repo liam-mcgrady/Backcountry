@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Map as MlMap } from 'maplibre-gl'
 import * as R from '../lib/recorder'
 import { setLiveTrack } from '../lib/tourLayer'
-import { analyseTour, dur, ft, thin, type Tour } from '../lib/tour'
-import { dbPut } from '../lib/db'
+import { dur, ft, type Tour } from '../lib/tour'
+import { saveRecording } from '../lib/saveRecording'
 import { aspectName, queryPoint } from '../lib/terrain'
 import { exposureAt } from '../lib/exposure'
 import { EXPOSURE_UNKNOWN, type ExposureClass } from '../lib/exposureClass'
@@ -64,6 +64,7 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
   const [here, setHere] = useState<{ slope: number; aspect: number; cls: ExposureClass } | null>(null)
   const [confirmStop, setConfirmStop] = useState(false)
   const [saving, setSaving] = useState('')
+  const [saveFailed, setSaveFailed] = useState(false)
   const lastQuery = useRef(0)
   const guide = useGuide(map, rec)
 
@@ -96,21 +97,18 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
   const gpsStale = s.lastFixAgeS != null && s.lastFixAgeS > 30
 
   const finish = async () => {
-    const r = R.finish()
     setConfirmStop(false)
-    if (!r || r.points.length < 5) { setSaving(''); return }
+    setSaveFailed(false)
+    if (rec.points.length < 5) { R.finish(); return }
     setSaving('Saving and analysing your tour…')
-    const points = thin(r.points.map(({ t, lat, lng, ele, hr }) => ({ t, lat, lng, ele, hr })), 5)
-    const d = new Date(r.startedAt)
-    const tour: Tour = {
-      id: r.id,
-      name: `Tour ${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${trip?.route ? `: ${trip.route}` : ''}`,
-      source: 'live', sport: 'Backcountry ski (phone GPS)', importedAt: new Date().toISOString(),
-      points, analysis: await analyseTour(points, alpha),
+    const d = new Date(rec.startedAt)
+    const name = `Tour ${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${trip?.route ? `: ${trip.route}` : ''}`
+    try {
+      onFinished(await saveRecording(rec, name, alpha))
+    } catch {
+      setSaveFailed(true)
     }
-    await dbPut('tours', tour)
     setSaving('')
-    onFinished(tour)
   }
 
   if (small) {
@@ -157,11 +155,12 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
         </div>
       )}
       {(err || saving) && <p className="muted small">{saving || err}</p>}
+      {saveFailed && <div className="rec-turn bad" role="alert">Your tour didn’t save, but the recording is still here. Free up some space on your phone, then tap Finish to try again. If it still fails, close the app and open it again.</div>}
       {rec.gaps > 0 && !saving && <p className="muted small">{rec.gaps} GPS gap{rec.gaps > 1 ? 's' : ''}{R.NATIVE ? ': check Settings → Backcountry → Location is set to Always.' : ': keep the app open with the screen on while recording.'}</p>}
       <div className="rec-actions">
         {paused
-          ? <button className="primary" onClick={R.resume}>Resume</button>
-          : <button onClick={R.pause}>Pause</button>}
+          ? <button className="primary" onClick={() => { setSaveFailed(false); R.resume() }} disabled={!!saving}>Resume</button>
+          : <button onClick={R.pause} disabled={!!saving}>Pause</button>}
         {confirmStop ? (
           <>
             <button className="primary" onClick={finish}>Save tour</button>
@@ -169,7 +168,7 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
             <button onClick={() => setConfirmStop(false)}>Cancel</button>
           </>
         ) : (
-          <button onClick={() => setConfirmStop(true)}>Finish</button>
+          <button onClick={() => setConfirmStop(true)} disabled={!!saving}>Finish</button>
         )}
       </div>
     </div>
