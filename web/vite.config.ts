@@ -72,6 +72,12 @@ export default defineConfig({
             options: { cacheName: 'tiles-dem', cacheableResponse: { statuses: [200] } },
           },
           {
+            // Land ownership: the saved copy at once, and a newer one for next time.
+            urlPattern: /^https:\/\/gis\.blm\.gov\/.*\/tile\//,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'tiles-land', cacheableResponse: { statuses: [200] } },
+          },
+          {
             urlPattern: /^https:\/\/tile\.opentopomap\.org\//,
             handler: 'StaleWhileRevalidate',
             options: {

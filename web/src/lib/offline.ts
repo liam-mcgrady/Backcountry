@@ -4,10 +4,12 @@
 // computed from the cached elevation tiles.
 
 import { BASEMAPS } from './layers'
+import { LAND_ZOOM, landTileUrl } from './land'
 import { DEM_MAX_ZOOM, demTileUrl } from './terrain'
 
 export const CACHE_BASEMAP = 'tiles-basemap'
 export const CACHE_DEM = 'tiles-dem'
+export const CACHE_LAND = 'tiles-land'
 
 export type BBox = [west: number, south: number, east: number, north: number]
 
@@ -53,7 +55,7 @@ export function countTiles(bbox: BBox, basemapId: string): number {
     }
     return n
   }
-  return count(base.maxzoom) + count(DEM_MAX_ZOOM, exposureRing)
+  return count(base.maxzoom) + count(DEM_MAX_ZOOM, exposureRing) + count(LAND_ZOOM)
 }
 
 export type DownloadPlan = { urls: { url: string; cache: string }[] }
@@ -74,6 +76,7 @@ export function planDownload(bbox: BBox, basemapId: string): DownloadPlan {
   for (const [z, x, y] of tilesInBBox(bbox, 9, DEM_MAX_ZOOM, exposureRing)) {
     urls.push({ url: demTileUrl(z, x, y), cache: CACHE_DEM })
   }
+  for (const [z, x, y] of tilesInBBox(bbox, 9, LAND_ZOOM)) urls.push({ url: landTileUrl(z, x, y), cache: CACHE_LAND })
   return { urls }
 }
 
@@ -151,6 +154,7 @@ export function clearOffline(): Promise<void> {
     await Promise.all(downloads.map((d) => d.finished))
     await caches.delete(CACHE_BASEMAP)
     await caches.delete(CACHE_DEM)
+    await caches.delete(CACHE_LAND)
   })().finally(() => { clearing = null })
   return clearing
 }
