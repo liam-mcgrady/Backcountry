@@ -5,6 +5,8 @@ import {
   downloadFile, isOvernight, lastDay, loadTrips, locationMessage, newTrip, overdueDate, overdueICS, planMessage, safeMessage,
   saveTrips, shareText, smsLink, turnaroundDate, type TripPlan,
 } from '../lib/trip'
+import { alertWords, badEmails, cancelAlert, emailsOf, getAlerts, overdueUrl, setAlert } from '../lib/overdue'
+import { DelayButton, LooseAlerts, OverdueSetup, TripAlert, useAlerts } from './OverdueAlert'
 import { SPORTS, SPORT_IDS, sportOf, type SportId } from '../lib/sport'
 
 // One-time setup of the safety features already built into the phone and watch.
@@ -79,6 +81,13 @@ export function TripBanner({ trip, onOpen }: { trip: TripPlan; onOpen: () => voi
   )
 }
 
+/** Shown when an overdue email needs attention and no trip is running to show it. */
+export function AlertBanner({ onOpen }: { onOpen: () => void }) {
+  const a = useAlerts().find((x) => alertWords(x).tone !== 'busy')
+  if (!a) return null
+  return <button className="trip-banner late" onClick={onOpen}>{a.want === 'off' ? 'Overdue email NOT cancelled yet' : 'An overdue email is still set'}</button>
+}
+
 export function SafetyPanel({ onClose, store }: { onClose: () => void; store: ReturnType<typeof useActiveTrip> }) {
   const { trips, update, active } = store
   const last = trips.at(-1)
@@ -112,6 +121,8 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
     !draft.route && 'route',
     !phones.length && 'a contact phone number',
     draft.overdue <= draft.turnaround && 'an overdue time later than turnaround',
+    overdueUrl() && badEmails(draft).length > 0 && 'a corrected email address',
+    overdueUrl() && emailsOf(draft).length > 0 && overdueDate(draft).getTime() <= Date.now() && 'an overdue time that hasn’t passed',
   ].filter(Boolean) as string[]
 
   const sendPlan = async () => {
@@ -144,8 +155,11 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
       <Sheet title="On trip" onClose={onClose}>
         <p><b>{active.route || active.trailhead}</b></p>
         <p>{isOvernight(active) ? 'Heading back' : 'Turnaround'} <b>{dayClock(turnaroundDate(active), isOvernight(active))}</b> ({until(turnaroundDate(active), now)}) · Contacts act at <b>{dayClock(overdueDate(active), isOvernight(active))}</b> ({until(overdueDate(active), now)})</p>
+        <TripAlert trip={active} />
+        <LooseAlerts activeId={active.id} />
         <div className="stack">
           <button className="primary" onClick={() => {
+            if (getAlerts().some((a) => a.id === active.id)) void cancelAlert(active.id)
             location.href = smsLink(phones, safeMessage(active))
             update([...trips.filter((x) => x.id !== active.id), { ...active, status: 'done', endedAt: new Date().toISOString() }])
             setDraft(newTrip(active))
@@ -154,6 +168,7 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
           </button>
           <button onClick={sendLocation}>Text my location to contacts</button>
           <a className="btn" href={smsLink(phones, `Running late but OK. New ETA: `)}>Running late but OK…</a>
+          <DelayButton trip={active} />
           <a className="btn danger" href="tel:911">Call 911</a>
         </div>
         {msg && <p>{msg}</p>}
@@ -165,6 +180,7 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
 
   return (
     <Sheet title="Trip plan & check-in" onClose={onClose}>
+      <LooseAlerts />
       <button className="setup-toggle" onClick={() => setShowSetup(!showSetup)}>
         Phone & watch safety setup: {setupDone}/{SETUP.length} done {showSetup ? '▾' : '▸'}
       </button>
@@ -226,14 +242,17 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
 
       <h3>Contacts</h3>
       {draft.contacts.map((c, i) => (
-        <div key={i} className="row">
+        <div key={i} className="row od-contact">
           <input placeholder="Name" value={c.name}
             onChange={(e) => set('contacts', draft.contacts.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
           <input placeholder="Phone" type="tel" value={c.phone}
             onChange={(e) => set('contacts', draft.contacts.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)))} />
+          <input className="od-email" placeholder="Email (for the automatic alert)" type="email" autoCapitalize="off" value={c.email ?? ''}
+            onChange={(e) => set('contacts', draft.contacts.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)))} />
         </div>
       ))}
       <button className="link" onClick={() => set('contacts', [...draft.contacts, { name: '', phone: '' }])}>+ Add contact</button>
+      <OverdueSetup trip={draft} />
 
       <h3>Send & start</h3>
       {problems.length > 0 && <p className="muted">Still needed: {problems.join(', ')}.</p>}
@@ -241,14 +260,19 @@ export function SafetyPanel({ onClose, store }: { onClose: () => void; store: Re
         <button disabled={problems.length > 0} onClick={sendPlan}>{sentPlan ? '✓ ' : '1. '}Send plan to contacts</button>
         <button disabled={problems.length > 0} onClick={sendReminder}>{sentReminder ? '✓ ' : '2. '}Send overdue reminder (calendar)</button>
         <button className="primary" disabled={problems.length > 0}
-          onClick={() => { setMsg(''); save({ ...draft, status: 'active', startedAt: new Date().toISOString() }) }}>
+          onClick={() => {
+            setMsg('')
+            save({ ...draft, status: 'active', startedAt: new Date().toISOString() })
+            if (overdueUrl() && emailsOf(draft).length) void setAlert(draft)
+            else if (getAlerts().some((a) => a.id === draft.id)) void cancelAlert(draft.id)
+          }}>
           3. Start trip
         </button>
       </div>
       {msg && <p>{msg}</p>}
       <p className="muted">
         Step 2 puts an alarm on your contact's phone at your overdue time, so the alert happens even if you're out of
-        signal or your phone dies. This app has no server, so it can't send texts for you on its own.
+        signal or your phone dies. Do it even if the automatic email is on, as a backup. The app can't send texts for you on its own.
       </p>
     </Sheet>
   )

@@ -6,7 +6,7 @@
 
 import { aWho, sportOf, type SportId } from './sport'
 
-export type Contact = { name: string; phone: string }
+export type Contact = { name: string; phone: string; email?: string }
 
 export type TripPlan = {
   id: string

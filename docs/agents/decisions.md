@@ -3,6 +3,12 @@
 Choices that later agents must respect, newest first. Three to six lines each. Leave out routine
 work, and anything private: this repository is public.
 
+## 2026-12-30: The overdue alert is an email, and free
+
+Liam chose email over paid texts, and wants it free for now. It's a Google Apps Script (`overdue-alert/Code.gs`) in the
+user's own Google account, so there's no server, domain or shared secret. The app (`web/src/lib/overdue.ts`) says the alert
+is set or cancelled only after the script confirms it. Treat both as safety-critical.
+
 ## 2026-12-29: Each route gets its own zone's avalanche danger
 
 The detailed forecast (`avyforecast.ts`) is for the Salt Lake mountains only. `forecastForRoute` in

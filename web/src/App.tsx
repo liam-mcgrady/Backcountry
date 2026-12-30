@@ -13,7 +13,8 @@ import { BASEMAPS, DEFAULT_FILTER, NATURAL, NATURAL_LAYERS, WINTER_LAYERS, build
 import { cachedSnowRunout, loadSnowRunout, type SnowRunout } from './lib/snowRunout'
 import { TerrainFilterControls } from './components/TerrainFilter'
 import { Sheet } from './components/Sheet'
-import { SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel'
+import { watchAlerts } from './lib/overdue'
+import { AlertBanner, SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel'
 import { NotesPanel } from './components/NotesPanel'
 import { WeatherPanel } from './components/WeatherPanel'
 import { Welcome } from './components/Welcome'
@@ -208,6 +209,7 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine)
   const [mapReady, setMapReady] = useState(false)
   const tripStore = useActiveTrip()
+  useEffect(() => watchAlerts(), [])
   const [notes, setNotes] = useState<FieldNote[]>([])
   const [openNoteId, setOpenNoteId] = useState<string | null>(null)
   const [skiAt, setSkiAt] = useState<[number, number] | null>(null)
@@ -467,7 +469,7 @@ export default function App() {
           <button className="badge rec" onClick={() => setPanel('none')}>● {recording.status === 'paused' ? 'Paused' : 'REC'}</button>
         )}
       </div>
-      {tripStore.active && <TripBanner trip={tripStore.active} onOpen={() => setPanel('safety')} />}
+      {tripStore.active ? <TripBanner trip={tripStore.active} onOpen={() => setPanel('safety')} /> : <AlertBanner onOpen={() => setPanel('safety')} />}
 
       <div className="fab-col">
         <button className={`fab field ${fieldOn ? 'on' : ''}`} onClick={() => (fieldOn ? stopField() : startField())}

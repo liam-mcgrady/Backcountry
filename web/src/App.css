@@ -66,7 +66,7 @@
 
 /* Safety */
 .trip-banner {
-  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(70px + env(safe-area-inset-bottom));
+  position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(70px + env(safe-area-inset-bottom));
   border: none; border-radius: 999px; padding: 10px 16px; font-weight: 700; background: #2e9e57; color: #fff;
   box-shadow: 0 2px 8px rgba(0,0,0,.3); max-width: 70%;
 }
