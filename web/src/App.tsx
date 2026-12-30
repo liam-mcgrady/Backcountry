@@ -456,7 +456,7 @@ export default function App() {
       {toast && <div className="toast glass" onClick={() => setToastRaw(null)}>{toast}</div>}
       {coneState.follow && panel === 'none' && <CompassTune />}
       {terrain3d && panel === 'none' && (
-        <div className={`view3d glass ${coneState.has ? 'lower' : ''}`}>
+        <div className="view3d glass">
           <span>Relief</span>
           {[1, 1.4, 2].map((x) => (
             <button key={x} className={exaggeration === x ? 'on' : ''} onClick={() => setExaggeration(x)}>{x}×</button>
