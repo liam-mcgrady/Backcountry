@@ -71,7 +71,9 @@ export async function shareLink(title: string, text: string, url: string): Promi
 }
 
 // ---- Tour import links ----------------------------------------------------------------
-// #tour=v1,<name>,<start epoch s>,<lat/lng polyline>,<elevation dm deltas>,<time s deltas>,<HR deltas>
+// #tour=v1,<name>,<start epoch s>,<lat/lng polyline>,<elevation dm deltas>,<time s deltas>,<HR deltas>[,<gaps>]
+// <gaps>, only there when needed: positions of the points without an elevation, which are 0 in the
+// elevation part. Links without it, including all older ones, still open.
 // (each part URI-encoded, so the commas only ever separate parts)
 // The track travels in the URL fragment, which browsers never send to the server.
 
@@ -103,6 +105,8 @@ export function tourLink(t: LinkedTour) {
   const p = t.points, t0 = Math.round(p[0].t / 1000)
   const parts = ['v1', t.name, String(t0), encodePolyline(p.map((x) => [x.lng, x.lat])),
     encInts(p.map((x) => Math.round((x.ele ?? 0) * 10))), encInts(p.map((x) => Math.round(x.t / 1000) - t0)), encInts(p.map((x) => x.hr ?? 0))]
+  const gaps = p.flatMap((x, i) => (x.ele == null ? [i] : []))
+  if (gaps.length) parts.push(encInts(gaps))
   return `${location.origin}${import.meta.env.BASE_URL}#tour=${parts.map(encodeURIComponent).join(',')}`
 }
 
@@ -122,12 +126,13 @@ export function toursLink(ts: LinkedTour[]) {
 export function linkedTour(hash = location.hash): LinkedTour | null {
   const m = hash.match(/^#tour=(.+)$/)
   if (!m) return null
-  const [v, name, t0s, ll, ele, ts, hr] = m[1].split(',').map((x) => decodeURIComponent(x))
+  const [v, name, t0s, ll, ele, ts, hr, gaps] = m[1].split(',').map((x) => decodeURIComponent(x))
   if (v !== 'v1') return null
   const pts = decodePolyline(ll), E = decInts(ele), T = decInts(ts), H = hr ? decInts(hr) : []
+  const noEle = new Set(gaps ? decInts(gaps) : [])
   const t0 = Number(t0s) * 1000
   return {
     name,
-    points: pts.map(([lng, lat], i) => ({ t: t0 + (T[i] ?? 0) * 1000, lat, lng, ele: E[i] != null ? E[i] / 10 : null, hr: H[i] || null })),
+    points: pts.map(([lng, lat], i) => ({ t: t0 + (T[i] ?? 0) * 1000, lat, lng, ele: E[i] != null && !noEle.has(i) ? E[i] / 10 : null, hr: H[i] || null })),
   }
 }
