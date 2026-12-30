@@ -73,12 +73,17 @@ export async function refreshMyTracks(map: MlMap) {
   ;(map.getSource('my-plans') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: plans.map((r) => ({ type: 'Feature' as const, properties: { name: r.name }, geometry: { type: 'LineString' as const, coordinates: r.waypoints } })) })
 }
 
+/** [[west, south], [east, north]] of many lines. A loop: spreading every point into Math.min fails past ~100,000. */
+export function boundsOf(lines: [number, number][][]): [[number, number], [number, number]] {
+  let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity
+  for (const l of lines) for (const [x, y] of l) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y) }
+  return [[w, s], [e, n]]
+}
+
 /** Fit the map to every saved track (turning the layer on if it was off). */
 export function fitAllTracks(map: MlMap): number {
   if (!trackLines.length) return 0
   setMyTracksVisible(map, true)
-  const all = trackLines.flat()
-  const lngs = all.map((p) => p[0]), lats = all.map((p) => p[1])
-  map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 60, maxZoom: 14, pitch: map.getTerrain() ? 50 : 0, duration: 1500 })
+  map.fitBounds(boundsOf(trackLines), { padding: 60, maxZoom: 14, pitch: map.getTerrain() ? 50 : 0, duration: 1500 })
   return trackLines.length
 }

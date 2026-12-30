@@ -55,3 +55,18 @@ describe('tour links', () => {
     expect(linkedTour('#tour=v9,x,0,,,,')).toBeNull()
   })
 })
+
+describe('damaged links', () => {
+  it('reads as no tour instead of crashing', () => {
+    for (const h of ['#tour=v1,50%', '#tour=v1', '#tour=v1,a,xyz,_p~iF~ps|U,?,?', '#tours=%;%']) expect(linkedTours(h)).toEqual([])
+  })
+  it('keeps the good tours in a link with a bad one', () => {
+    const good = tourLink(tour('Good')).split('#tour=')[1]
+    expect(linkedTours(`#tours=v1,50%;${good}`).map((t) => t.name)).toEqual(['Good'])
+  })
+  it('keeps the shape of a loop route', () => {
+    const loop: LngLat[] = [[-111.6, 40.6], [-111.59, 40.6], [-111.59, 40.61], [-111.6, 40.6]]
+    vi.stubGlobal('location', { origin: 'https://example.test', search: new URL(routeLink('Loop', loop)).search })
+    expect(sharedRoute()!.waypoints).toEqual(loop)
+  })
+})

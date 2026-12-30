@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { autoRoute, toGlobal, toLngLat, type AvoidLevel } from './autoroute'
+import { autoRoute, simplify, toGlobal, toLngLat, type AvoidLevel } from './autoroute'
 import { TILE, loadDem } from './dem'
 
 vi.mock('./dem', async (original) => ({ ...(await original<typeof import('./dem')>()), loadDem: vi.fn() }))
@@ -66,5 +66,16 @@ describe('smart routing when elevation is missing', () => {
     })
     const r = await autoRoute({ alpha: 20, from: at(-100, 20), to: at(356, 20), avoid: 1 }, classes)
     expect(tilesCrossed(r.path)).not.toContain('0,0')
+  })
+})
+
+describe('simplify', () => {
+  it('keeps the shape of a loop and an out-and-back', () => {
+    const loop: [number, number][] = [[0, 0], [9, 0], [9, 9], [0, 9], [0, 0]]
+    expect(simplify(loop, 0.9)).toEqual(loop)
+    expect(simplify([[0, 0], [9, 0], [1, 0]], 0.9)).toEqual([[0, 0], [9, 0], [1, 0]])
+  })
+  it('drops points on a straight line', () => {
+    expect(simplify([[0, 0], [1, 0], [2, 0.1], [9, 0]], 0.9)).toEqual([[0, 0], [9, 0]])
   })
 })
