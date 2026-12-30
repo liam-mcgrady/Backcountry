@@ -56,6 +56,24 @@ export type RouteAnalysis = {
   descentRate: number
 }
 
+/**
+ * Elevation at every sample, with gaps (terrain data that didn't load) bridged in a straight line
+ * from the known ground on each side. Counting a gap as 0 would add a drop to sea level and back.
+ */
+export function bridgedEle(samples: { d: number; ele: number | null }[]): number[] {
+  const known = samples.flatMap((s, i) => (s.ele != null ? [i] : []))
+  if (!known.length) return samples.map(() => 0)
+  let k = 0
+  return samples.map((s, i) => {
+    if (s.ele != null) return s.ele
+    while (k < known.length && known[k] < i) k++
+    const a = samples[known[k - 1]], b = samples[known[k]]
+    if (!a || !b) return (a ?? b).ele!
+    const f = b.d > a.d ? (s.d - a.d) / (b.d - a.d) : 0
+    return a.ele! + (b.ele! - a.ele!) * f
+  })
+}
+
 const STEP_M = 20
 /** Munter: 1 unit = 1 km horizontal or 100 m of climbing. Typical touring: 4 units/h up, 10 down. */
 export const DEFAULT_CLIMB_RATE = 4
@@ -102,10 +120,11 @@ export async function analyseRoute(
 
   let up = 0, down = 0, hours = 0, avalancheM = 0, exposedM = 0, unknownM = 0, maxSlope: number | null = null
   const steepAspects: Record<string, number> = {}
+  const z = bridgedEle(samples)
   for (let i = 1; i < samples.length; i++) {
     const a = samples[i - 1], b = samples[i]
     const dd = b.d - a.d
-    const dz = a.ele != null && b.ele != null ? b.ele - a.ele : 0
+    const dz = z[i] - z[i - 1]
     if (dz > 0) up += dz
     else down -= dz
     // Munter per step: climbing steps use the uphill rate, descending steps the downhill rate.
@@ -192,9 +211,10 @@ export type Pitch = {
   toM: number
   lengthM: number
   dropM: number
-  avgSlope: number
-  maxSlope: number
-  /** Direction the slope faces (most common aspect). */
+  /** null: slope data didn't load. */
+  avgSlope: number | null
+  maxSlope: number | null
+  /** Direction the slope faces (most common aspect), "–" if it isn't known. */
   aspect: string
   /** Worst avalanche exposure on the pitch: 0 clear, 1 runout, 2 avalanche terrain, 3 partly unknown. */
   exposure: number
@@ -208,13 +228,19 @@ export type Descent = {
   dropM: number
   topEleM: number
   bottomEleM: number
-  avgSlope: number
-  maxSlope: number
+  avgSlope: number | null
+  maxSlope: number | null
   pitches: Pitch[]
 }
 
 const BANDS = [20, 25, 30, 35, 40]
-const band = (s: number) => BANDS.findIndex((b) => s < b) === -1 ? BANDS.length : BANDS.findIndex((b) => s < b)
+const band = (s: number | null) => s == null ? -1 : BANDS.findIndex((b) => s < b) === -1 ? BANDS.length : BANDS.findIndex((b) => s < b)
+
+/** Average and steepest slope of the samples that have one. */
+function slopeStats(ps: RouteSample[]) {
+  const xs = ps.flatMap((p) => (p.slope != null ? [p.slope] : []))
+  return { avgSlope: xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null, maxSlope: xs.length ? Math.max(...xs) : null }
+}
 
 /**
  * Every downhill stretch you'd ski on this line (in the direction given), split into pitches
@@ -226,11 +252,7 @@ export function descentsOf(samples: RouteSample[], { reverse = false, minDropM =
   const total = samples.at(-1)!.d
   const seq = (reverse ? [...samples].reverse() : samples).map((s) => ({ ...s, d: reverse ? total - s.d : s.d }))
   // Smooth elevation a little so DEM noise doesn't split runs.
-  const ele = seq.map((_, i) => {
-    let sum = 0, n = 0
-    for (let k = Math.max(0, i - 2); k <= Math.min(seq.length - 1, i + 2); k++) if (seq[k].ele != null) { sum += seq[k].ele!; n++ }
-    return n ? sum / n : 0
-  })
+  const ele = smooth(bridgedEle(seq))
   const turns = turningPoints(ele)
   const out: Descent[] = []
   for (let t = 1; t < turns.length; t++) {
@@ -240,7 +262,7 @@ export function descentsOf(samples: RouteSample[], { reverse = false, minDropM =
     // Pitches: runs of the same steepness band, short runs (< 60 m) merged into the previous one.
     const runs: { i: number; j: number; band: number }[] = []
     for (let i = 0; i < part.length; i++) {
-      const bd = band(part[i].slope ?? 0)
+      const bd = band(part[i].slope)
       const last = runs.at(-1)
       if (last && last.band === bd) last.j = i
       else runs.push({ i, j: i, band: bd })
@@ -255,7 +277,6 @@ export function descentsOf(samples: RouteSample[], { reverse = false, minDropM =
     }
     const pitches: Pitch[] = merged.map((r) => {
       const ps = part.slice(r.i, r.j + 1)
-      const slopes = ps.map((p) => p.slope ?? 0)
       let sx = 0, sy = 0
       for (const p of ps) if (p.aspect != null) { sx += Math.sin(p.aspect * Math.PI / 180); sy += Math.cos(p.aspect * Math.PI / 180) }
       const asp = (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360
@@ -263,22 +284,26 @@ export function descentsOf(samples: RouteSample[], { reverse = false, minDropM =
       return {
         fromM: ps[0].d - part[0].d, toM: ps.at(-1)!.d - part[0].d, lengthM: ps.at(-1)!.d - ps[0].d,
         dropM: Math.max(0, ele[i0] - ele[j0]),
-        avgSlope: slopes.reduce((s, x) => s + x, 0) / slopes.length,
-        maxSlope: Math.max(...slopes),
-        aspect: aspectName(asp),
+        ...slopeStats(ps),
+        aspect: ps.some((p) => p.aspect != null) ? aspectName(asp) : '–',
         exposure: worstExposure(ps.map((p) => p.exposure)),
         s0: reverse ? samples.length - 1 - j0 : i0,
         s1: reverse ? samples.length - 1 - i0 : j0,
       }
     }).filter((p) => p.lengthM > 0)
-    const slopes = part.map((p) => p.slope ?? 0)
     out.push({
       lengthM: part.at(-1)!.d - part[0].d, dropM: ele[a] - ele[b], topEleM: ele[a], bottomEleM: ele[b],
-      avgSlope: slopes.reduce((s, x) => s + x, 0) / slopes.length, maxSlope: Math.max(...slopes), pitches,
+      ...slopeStats(part), pitches,
     })
   }
   return out
 }
+
+/** Each value averaged with up to two neighbours on each side. */
+const smooth = (ele: number[]) => ele.map((_, i) => {
+  const near = ele.slice(Math.max(0, i - 2), i + 3)
+  return near.reduce((s, x) => s + x, 0) / near.length
+})
 
 /** A skin track mostly climbs: then the planned descent is skiing it back down. */
 export const isSkinTrack = (a: RouteAnalysis) => a.ascentM > a.descentM * 2
@@ -318,11 +343,7 @@ export type PhaseLeg = { phase: Phase; i: number; j: number; lengthM: number; ga
 export function phasesOf(samples: RouteSample[]): PhaseLeg[] {
   const n = samples.length
   if (n < 2) return []
-  const ele = samples.map((_, i) => {
-    let sum = 0, k = 0
-    for (let q = Math.max(0, i - 2); q <= Math.min(n - 1, i + 2); q++) if (samples[q].ele != null) { sum += samples[q].ele!; k++ }
-    return k ? sum / k : 0
-  })
+  const ele = smooth(bridgedEle(samples))
   const turns = turningPoints(ele)
   const legs: PhaseLeg[] = []
   for (let t = 1; t < turns.length; t++) {
