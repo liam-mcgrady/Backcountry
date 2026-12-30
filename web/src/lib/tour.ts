@@ -129,7 +129,8 @@ export async function analyseTour(points: TrackPoint[], alpha: number): Promise<
     if ((points[i].t - points[i - 1].t) / 1000 <= GAP_S && step / Math.max(1, dt(i)) > 0.2) moving += dt(i)
   }
 
-  const exposure = Array.from(await exposureForPoints(alpha, points))
+  // If the check can't run, the tour still imports: it's all "not checked", never "clear".
+  const exposure = Array.from(await exposureForPoints(alpha, points).catch(() => new Uint8Array(n).fill(EXPOSURE_UNKNOWN)))
   let avalancheS = 0, exposedS = 0, unknownS = 0
   for (let i = 1; i < n; i++) {
     if (exposure[i] === 2) avalancheS += dt(i)
@@ -222,7 +223,14 @@ export async function analyseTour(points: TrackPoint[], alpha: number): Promise<
 
 export const ft = (m: number) => Math.round(m * 3.28084)
 export const mi = (m: number) => m / 1609.34
+/** Seconds of the tour that were checked for exposure: stops longer than a minute with no GPS points aren't. */
+export function trackedS(points: TrackPoint[]) {
+  let s = 0
+  for (let i = 1; i < points.length; i++) s += Math.min((points[i].t - points[i - 1].t) / 1000, GAP_S)
+  return s
+}
+
 export function dur(s: number) {
-  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60)
+  const min = Math.round(s / 60), h = Math.floor(min / 60), m = min % 60
   return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`
 }

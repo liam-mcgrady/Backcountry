@@ -4,7 +4,7 @@ import type { Map as MlMap } from 'maplibre-gl'
 import { Download, Film, Watch, Pencil, Play, Plus, Route as RouteIcon, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
 import { Sheet } from './Sheet'
 import { RouteProfile, sampleReadout } from './RouteProfile'
-import { dbAll, dbDelete, dbPut } from '../lib/db'
+import { dbAll, dbDelete, dbGet, dbPut, saveFailedText } from '../lib/db'
 import {
   DEFAULT_CLIMB_RATE, DEFAULT_DESCENT_RATE, analyseRoute, descentsOf, isSkinTrack, hm, routeGPX, routeLength, waypointsFromGPX,
   type LngLat, type PlannedRoute, type RouteAnalysis, type RouteSample,
@@ -104,15 +104,19 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
     if (sh.fly) flyOnLoad.current = sh.key
     const now = new Date().toISOString()
     const r: PlannedRoute = { id: sh.key, name: sh.name, createdAt: now, updatedAt: now, waypoints: sh.waypoints, notes: sh.note || undefined }
-    dbPut('routes', r).then(() => {
-      setRoutes((all) => [r, ...all.filter((x) => x.id !== r.id)])
-      setRoute(r); setMode('detail'); setTimeout(() => fit(r.waypoints), 600)
-    }).catch(() => {})
+    ;(async () => {
+      // Opened before: keep the saved copy, which may have been renamed or edited since.
+      const saved = await dbGet<PlannedRoute>('routes', r.id).catch(() => undefined)
+      const show = saved && saved.waypoints.length > 1 ? saved : r
+      if (show === r) await dbPut('routes', r).catch(() => setMsg(saveFailedText('This route')))
+      setRoutes((all) => [show, ...all.filter((x) => x.id !== show.id)])
+      setRoute(show); setMode('detail'); setTimeout(() => fit(show.waypoints), 600)
+    })()
     window.history.replaceState(null, '', location.pathname) // don't re-import on reload
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    dbAll<PlannedRoute>('routes').then((r) => setRoutes(r.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))))
+    dbAll<PlannedRoute>('routes').then((r) => setRoutes(r.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))).catch(() => setMsg('Your saved routes didn’t load. Close the app and open it again.'))
   }, [])
 
   const wps = useMemo(() => route?.waypoints ?? [], [route])
@@ -139,6 +143,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
   // Smart mode: route between consecutive via points whenever they change.
   const viaKey = route?.via ? JSON.stringify([route.via, route.avoid]) : ''
   useEffect(() => {
+    setRouting('') // whatever was being worked out before no longer applies
     if (!route?.via) return
     const via = route.via
     if (via.length < 2) { setRoute((r) => r && { ...r, waypoints: [...via] }); return }
@@ -236,9 +241,11 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
 
   const save = async (r: PlannedRoute) => {
     const v = { ...r, updatedAt: new Date().toISOString() }
-    await dbPut('routes', v)
+    try { await dbPut('routes', v) } catch (e) { setMsg(saveFailedText('This route')); throw e }
+    setMsg('')
     setRoutes((all) => [v, ...all.filter((x) => x.id !== v.id)])
-    setRoute(v)
+    // Unless another route was opened, or this one closed, while saving.
+    setRoute((cur) => (cur?.id === v.id ? v : cur))
     return v
   }
 
@@ -266,7 +273,11 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
   }
 
   // When the Plan tab closes, stop drawing but keep the selected route on the map.
-  useEffect(() => { if (!active && mode === 'draw') setMode(route && route.waypoints.length > 1 ? 'detail' : 'list') }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The drawing is saved, as Done does. A smart route still being worked out (or that failed) stays open to finish.
+  useEffect(() => {
+    if (active || mode !== 'draw' || (smart && routing)) return
+    if (route && route.waypoints.length > 1) { setMode('detail'); save(route).catch(() => {}) } else setMode('list')
+  }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!active) return null
   const a = analysis
@@ -288,7 +299,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
           </div>
           {a && a.unknownM > 0 && <p className="small warn-text">Avalanche data didn’t load for {(a.unknownM / MI).toFixed(2)} mi (gray). Don’t assume it’s clear.</p>}
           <div className="seg small">
-            <button className={!smart ? 'on' : ''} onClick={() => setRoute((r) => r && { ...r, via: undefined })}>Straight lines</button>
+            <button className={!smart ? 'on' : ''} onClick={() => setRoute((r) => r && { ...r, via: undefined, waypoints: routing && r.via ? r.via : r.waypoints })}>Straight lines</button>
             <button className={smart ? 'on' : ''} onClick={() => setRoute((r) => r && { ...r, via: r.via ?? (r.waypoints.length ? [r.waypoints[0], ...(r.waypoints.length > 1 ? [r.waypoints.at(-1)!] : [])] : []), avoid: r.avoid ?? 1 })}>
               <Sparkles size={14} /> Smart route
             </button>
@@ -305,10 +316,11 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
               : smart ? 'Tap your destination. Add points to route through them; drag or tap a point to change it.'
                 : 'Tap to add points. Drag a point to move it, tap it to delete.')}
           </p>
+          {msg && <p className="err small" role="alert">{msg}</p>}
           <div className="rec-actions">
             <button onClick={undo} disabled={!history.current.length}><Undo2 size={15} /> Undo</button>
             <button onClick={() => edit(() => [])} disabled={!editPts.length}>Clear</button>
-            <button className="primary" disabled={wps.length < 2 || !!routing && routing.endsWith('…')} onClick={async () => { await save(route!); setMode('detail') }}>Done</button>
+            <button className="primary" disabled={wps.length < 2 || (smart && !!routing)} onClick={async () => { try { await save(route!); setMode('detail') } catch { /* the message says so */ } }}>Done</button>
           </div>
         </div>
       </div>
@@ -322,7 +334,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
       <Sheet title="Route" onClose={onClose}>
         <button className="link" onClick={() => { setMode('list'); setRoute(null); setCursor(null) }}>← All routes</button>
         <input className="title-input" value={route.name} aria-label="Route name"
-          onChange={(e) => setRoute({ ...route, name: e.target.value })} onBlur={() => save(route)} />
+          onChange={(e) => setRoute({ ...route, name: e.target.value })} onBlur={() => save(route).catch(() => {})} />
         {!a && <p className="muted">{busy ? 'Reading the terrain along your route…' : 'Draw at least two points.'}</p>}
         {a && (
           <>
@@ -459,10 +471,12 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
               const res = await shareLink(route.name, `${route.name}${a ? `: ${(a.distanceM / MI).toFixed(1)} mi, ${Math.round(a.ascentM * FT).toLocaleString()} ft climb` : ''}${route.notes ? `\n${route.notes}` : ''}`,
                 routeLink(route.name, route.waypoints, route.notes))
               if (res === 'copied') setMsg('Link copied: paste it into a message.')
+              if (res === 'failed') setMsg('Couldn’t share or copy the link.')
             }}><Share2 size={15} /> Share</button>
             <button title="A link that opens straight into the 3D fly-over" onClick={async () => {
               const res = await shareLink(`${route.name}: fly-over`, `${route.name}: 3D fly-over`, routeLink(route.name, route.waypoints, route.notes, { fly: true }))
               if (res === 'copied') setMsg('Fly-over link copied: paste it into a message.')
+              if (res === 'failed') setMsg('Couldn’t share or copy the link.')
             }}><Film size={15} /> Share fly-over</button>
             <button onClick={() => downloadFile(new File([routeGPX(route, a, a ? gpxWaypoints(a, fc ?? null) : '')], `${route.name.replace(/[^\w-]+/g, '_')}.gpx`, { type: 'application/gpx+xml' }))}><Download size={15} /> GPX</button>
             <button className="danger" onClick={async () => {

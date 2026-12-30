@@ -36,7 +36,7 @@ import { listenForOpenedFiles } from './lib/openWith'
 import { importTrackFile } from './lib/importTrack'
 import { syncStrava, takeCallback } from './lib/strava'
 import { analyseTour, type Tour } from './lib/tour'
-import { dbGet, dbPut } from './lib/db'
+import { dbGet, dbPut, saveFailedText } from './lib/db'
 import { finePointer, installTrackpadGestures, setTurnDir, turnDir } from './lib/trackpad'
 import { addLiveLayer, addTourLayer, showTour } from './lib/tourLayer'
 import { viewFromMe } from './lib/viewFromMe'
@@ -63,7 +63,7 @@ import { dangerHTML, getZones, refreshZones, subscribeZones } from './lib/danger
 import { RATING_COLORS, RATING_NAMES } from './lib/avyforecast'
 import { loadStations, stationHTML, stationSnow } from './lib/snow'
 import { SNOW_LAYERS, addSnowLayer, refreshSnow } from './lib/snowLayer'
-import { ZONES, clearOffline, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
+import { MAX_TILES, ZONES, clearOffline, countTiles, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
 type Panel = 'none' | 'search' | 'sos' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
 const M_TO_FT = 3.28084
@@ -150,7 +150,7 @@ export default function App() {
         if (m) { if (m.loaded()) { await refreshMyTracks(m); setTracksOn(true); fitAllTracks(m) } else m.once('idle', async () => { await refreshMyTracks(m); setTracksOn(true); fitAllTracks(m) }) }
         setToast(`${lts.length} tours added. They stay on the map (Map → My tracks).`)
       }
-    })().catch(() => {})
+    })().catch(() => setToast(saveFailedText('The tour in this link')))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // "Open in Backcountry" (iOS Share sheet / Files app, or the installed PWA's file and share
   // handlers): save each track file as a tour on this device and open it.
@@ -165,7 +165,7 @@ export default function App() {
     if (last) { setTourOpenId(last.id); setToursKey((k) => k + 1); setPanel('tours') }
     if (failed.length) setToast(`Couldn't import ${failed.join(', ')}`)
     else if (last) setToast(files.length > 1 ? `${files.length} tours saved on this device.` : `Saved “${last.name}” to your tours on this device.`)
-  }), []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, (name) => setToast(`Couldn't open ${name}. Try sharing it to the app again.`)), []) // eslint-disable-line react-hooks/exhaustive-deps
   const recording = useSyncExternalStore(subscribeRecorder, getRecording)
   useEffect(() => { setAlertAlpha(runout) }, [runout])
   // Keep the screen on in field mode: a locked iPhone stops GPS and sound for web pages.
@@ -223,6 +223,7 @@ export default function App() {
   const [dangerOn, setDangerOn] = useState(true)
   const [snowOn, setSnowOn] = useState(() => localStorage.getItem('backcountry.snowOn') === '1')
   const [wideView, setWideView] = useState(false)
+  const [popupOpen, setPopupOpen] = useState(false)
   const zones = useSyncExternalStore(subscribeZones, getZones)
   const [avData, setAvData] = useState<AvalancheData | null>(null)
   const avRef = useRef<AvalancheData | null>(null)
@@ -272,13 +273,17 @@ export default function App() {
     map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left')
     installTrackpadGestures(map)
 
-    const popup = new maplibregl.Popup({ closeButton: true, maxWidth: '280px' })
+    const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: false, maxWidth: '280px' })
+    let tapN = 0
     const showRecord = (id: string) => {
       const r = avRef.current?.records.find((x) => x.id === id)
+      tapN++ // a tap still loading must not replace this
       if (r) popup.setLngLat([r.lng, r.lat]).setHTML(recordHTML(r)).addTo(map)
     }
     // Tapping an item in the "nearby avalanches" list opens that record.
+    popup.on('close', () => setPopupOpen(false))
     popup.on('open', () => {
+      setPopupOpen(true)
       popup.getElement()?.addEventListener('click', (ev) => {
         const li = (ev.target as HTMLElement).closest('[data-av]') as HTMLElement | null
         if (li) showRecord(li.dataset.av!)
@@ -308,6 +313,8 @@ export default function App() {
     })
     map.on('click', async (e: MapMouseEvent) => {
       const { lng, lat } = e.lngLat
+      const tap = ++tapN
+      popup.remove() // MapLibre's own closeOnClick also closed the popup this tap opens, so every second tap showed nothing
       if (mapClickRef.current?.([lng, lat])) return // route drawing
       const hit = map.getLayer('avalanches') && map.getLayoutProperty('avalanches', 'visibility') !== 'none'
         ? map.queryRenderedFeatures(e.point, { layers: ['avalanches'] })[0] : undefined
@@ -316,9 +323,11 @@ export default function App() {
         ? map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: [...SNOW_LAYERS] })[0] : undefined
       if (snowHit) {
         const st = (await loadStations().catch(() => [])).find((s) => s.id === snowHit.properties.id)
+        if (tap !== tapN) return
         if (st) {
           popup.setLngLat([st.lng, st.lat]).setHTML('<div class="pt">Reading the station…</div>').addTo(map)
-          popup.setHTML(stationHTML(st, await stationSnow(st)))
+          const snow = await stationSnow(st)
+          if (tap === tapN) popup.setHTML(stationHTML(st, snow))
           return
         }
       }
@@ -339,6 +348,7 @@ export default function App() {
       popup.setLngLat(e.lngLat).setHTML(`<div class="pt">${danger}Reading terrain…</div>`).addTo(map)
       try {
         const [p, cls] = await Promise.all([queryPoint(lng, lat), exposureAt(runoutRef.current, lng, lat, map.getZoom() >= 14).catch(() => EXPOSURE_UNKNOWN as ExposureClass)])
+        if (tap !== tapN) return // a newer tap has the popup: never show this spot's slope at that one
         popup.setHTML(
           `<div class="pt">${danger}${resortHTML}<b>${Math.round(p.elevationM * M_TO_FT).toLocaleString()} ft</b>
            <div>Slope <b>${p.slope.toFixed(0)}°</b> · Aspect <b>${aspectName(p.aspect)}</b> (${p.aspect.toFixed(0)}°)</div>
@@ -350,6 +360,7 @@ export default function App() {
            <button class="popup-act ski" data-ski="${lng},${lat}">⛷ Ski it from here: where does it go?</button></div>`,
         )
       } catch {
+        if (tap !== tapN) return
         popup.setHTML(`<div class="pt">${danger}No terrain data here (offline and not downloaded?)</div>`)
       }
     })
@@ -422,7 +433,12 @@ export default function App() {
     if (mapReady && mapRef.current) setNotesData(mapRef.current, notes)
   }, [mapReady, notes])
 
-  const toggle = (p: Panel) => setPanel(panel === p ? 'none' : p)
+  const toggle = (p: Panel) => {
+    // From the menu these open at their list, not at the note, new waypoint or tour opened last time.
+    if (p === 'notes') { setOpenNoteId(null); setNoteAt(null) }
+    if (p === 'tours') setTourOpenId(null)
+    setPanel(panel === p ? 'none' : p)
+  }
 
   // Entering 3D tilts the camera into the mountains; leaving it flattens back to a map.
   const toggle3d = (on: boolean) => {
@@ -484,7 +500,7 @@ export default function App() {
       </div>
       {toast && <div className="toast glass" onClick={() => setToastRaw(null)}>{toast}</div>}
       {coneState.follow && panel === 'none' && <CompassTune />}
-      {terrain3d && panel === 'none' && (
+      {terrain3d && panel === 'none' && !popupOpen && ( // it would cover the popup on a phone
         <div className="view3d glass">
           <span>Relief</span>
           {[1, 1.4, 2].map((x) => (
@@ -746,6 +762,8 @@ function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getV
   useEffect(() => { refreshUsage() }, [])
 
   const download = async (bbox: BBox, name: string) => {
+    const n = countTiles(bbox, offlineBase.id)
+    if (n > MAX_TILES) { setStatus(`That area is too big to save (${n.toLocaleString()} tiles, the most is ${MAX_TILES.toLocaleString()}). Zoom in and try again.`); return }
     abortRef.current?.abort()
     const ac = new AbortController()
     abortRef.current = ac

@@ -6,7 +6,8 @@ import { MomentCard, MomentEditor } from './Moments'
 import { captureTime, deleteMoment, listMoments, newId, saveMoment, toMedia, type Moment } from '../lib/moments'
 import { EXPOSURE_NAMES, EXPOSURE_UNKNOWN } from '../lib/exposureClass'
 import { RouteProfile } from './RouteProfile'
-import type { RouteSample } from '../lib/route'
+import { bridgedEle, type RouteSample } from '../lib/route'
+import { saveFailedText } from '../lib/db'
 import { setRouteCursor } from '../lib/routeLayer'
 import { aspectName, queryPoint } from '../lib/terrain'
 
@@ -36,10 +37,10 @@ function at(samples: RouteSample[], d: number): { i: number; lng: number; lat: n
 
 /** Expected time at each sample (s): Munter pace, climbing vs skiing by the slope of each step. */
 export function munterTimes(samples: RouteSample[], climb = 4, descend = 10): number[] {
-  const t = [0]
+  const t = [0], z = bridgedEle(samples)
   for (let i = 1; i < samples.length; i++) {
     const dd = samples[i].d - samples[i - 1].d
-    const dz = (samples[i].ele ?? 0) - (samples[i - 1].ele ?? 0)
+    const dz = z[i] - z[i - 1]
     t.push(t[i - 1] + (dz > 0 ? (dd / 1000 + dz / 100) / climb : (dd / 1000 - dz / 100) / descend) * 3600)
   }
   return t
@@ -78,12 +79,15 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
   const [speed, setSpeed] = useState(1)
   const [d, setD] = useState(0)
   const times = useMemo(() => givenTimes && givenTimes.length === samples.length ? givenTimes : munterTimes(samples), [givenTimes, samples])
+  const eles = useMemo(() => bridgedEle(samples), [samples])
   const totalT = times.at(-1) ?? 0
   const tRef = useRef(0)
   const [t, setT] = useState(0)
   const [moments, setMoments] = useState<Moment[]>([])
   const momentsRef = useRef<Moment[]>([])
   momentsRef.current = moments
+  // Moments at the very start that have already been shown on this playback.
+  const atStart = useRef(new Set<string>())
   const [showing, setShowing] = useState<Moment | null>(null)
   const [editing, setEditing] = useState<Moment | null>(null)
   const [placing, setPlacing] = useState('')
@@ -132,7 +136,7 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
       let nt = tRef.current + dt * 60 * speed * (still ? 12 : 1)
       if (nt >= totalT) { nt = totalT; setPlaying(false); cancelAnimationFrame(raf) }
       // Reaching a moment: stop there and show it.
-      const hit = momentsRef.current.find((m) => m.t > tRef.current && m.t <= nt)
+      const hit = momentsRef.current.find((m) => m.t <= nt && (m.t > tRef.current || (tRef.current === 0 && !atStart.current.has(m.id))))
       if (hit) { nt = hit.t; setPlaying(false); setShowing(hit); cancelAnimationFrame(raf) } // stop now, not a frame later
       tRef.current = nt
       const nd = distAt(samples, times, nt)
@@ -186,23 +190,29 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
   const blank = (tt: number): Moment => { const p = pointAt(tt); return { id: newId(), tourId: tourId!, t: tt, lng: p.lng, lat: p.lat, note: '', media: [], createdAt: new Date().toISOString() } }
   const store = async (m: Moment) => {
     await saveMoment(m)
-    setMoments((ms) => [...ms.filter((x) => x.id !== m.id), m].sort((a, b) => a.t - b.t))
+    // Update the ref right away too, so the next photo of a batch joins this moment.
+    momentsRef.current = [...momentsRef.current.filter((x) => x.id !== m.id), m].sort((a, b) => a.t - b.t)
+    setMoments(momentsRef.current)
   }
   /** Photos/videos from the library: each placed where you were when it was taken. */
   const addMedia = async (files: File[]) => {
     if (!startAt) return
     const t0 = startAt.getTime(), t1 = t0 + totalT * 1000
-    let placed = 0, here = 0
+    let placed = 0, here = 0, failed = 0
     setPlacing(`Placing ${files.length} file${files.length > 1 ? 's' : ''}…`)
     for (const f of files) {
       const when = await captureTime(f, t0, t1)
       const inTour = when != null && when >= t0 - 15 * 60_000 && when <= t1 + 15 * 60_000
       const tt = inTour ? Math.min(totalT, Math.max(0, (when - t0) / 1000)) : tRef.current
-      inTour ? placed++ : here++
       // Join a moment within 2 minutes of tour time, else start a new one.
       const near = momentsRef.current.find((m) => Math.abs(m.t - tt) < 120)
-      await store(near ? { ...near, media: [...near.media, toMedia(f)] } : { ...blank(tt), media: [toMedia(f)] })
+      try {
+        await store(near ? { ...near, media: [...near.media, toMedia(f)] } : { ...blank(tt), media: [toMedia(f)] })
+        if (inTour) placed++
+        else here++
+      } catch { failed++ }
     }
+    if (failed) { setPlacing(saveFailedText(`${failed} of ${files.length} file${files.length > 1 ? 's' : ''}`)); return }
     setPlacing(`${placed} placed by the time taken${here ? `, ${here} without a time put at the current point` : ''}.`)
     setTimeout(() => setPlacing(''), 6000)
   }
@@ -223,15 +233,16 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
   }, [moments, map]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // What you're doing right now: climbing, skiing or a transition stop.
-  const k = Math.max(0, Math.min(times.length - 2, times.findIndex((x) => x > t) - 1))
-  const dz = (samples[k + 1]?.ele ?? 0) - (samples[k]?.ele ?? 0)
+  const nextI = times.findIndex((x) => x > t)
+  const k = Math.max(0, nextI < 0 ? times.length - 2 : nextI - 1) // past the last sample: the final step
+  const dz = (eles[k + 1] ?? 0) - (eles[k] ?? 0)
   const phase = samples[k + 1] && samples[k + 1].d === samples[k].d ? 'transition' : dz > 0.3 ? 'skinning up' : dz < -0.3 ? 'skiing down' : 'flat'
   const exp = EXPOSURE_NAMES[s?.exposure ?? EXPOSURE_UNKNOWN]
   return (
     <>
     {showing && !editing && (
       <MomentCard m={showing} startAt={startAt}
-        onContinue={() => { setShowing(null); setPlaying(true) }}
+        onContinue={() => { if (tRef.current === 0) atStart.current.add(showing.id); setShowing(null); setPlaying(true) }}
         onEdit={() => setEditing(showing)}
         onDelete={async () => { await deleteMoment(showing.id); setMoments((ms) => ms.filter((x) => x.id !== showing.id)); setShowing(null) }} />
     )}
@@ -257,7 +268,7 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
       <RouteProfile samples={samples} cursor={cur.i} onCursor={seek} />
       <div className="fly-actions">
         <button className="play" onClick={() => {
-          if (tRef.current >= totalT) { dRef.current = 0; tRef.current = 0; setD(0); setT(0) }
+          if (tRef.current >= totalT) { atStart.current.clear(); dRef.current = 0; tRef.current = 0; setD(0); setT(0) }
           bearingRef.current = null
           setPlaying(!playing)
         }} aria-label={playing ? 'Pause' : 'Play'}>

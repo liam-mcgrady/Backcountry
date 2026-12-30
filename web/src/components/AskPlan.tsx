@@ -111,6 +111,7 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
   const [pick, setPick] = useState(0)
   const [brief, setBrief] = useState<Briefing | null>(null)
   const reqRef = useRef<AskRequest | null>(null)
+  const briefN = useRef(0)
   const [shareMsg, setShareMsg] = useState('')
   const [fc, setFc] = useState<AvyForecast | null | undefined>(undefined)
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
@@ -122,17 +123,20 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
     setRouteLine(map, c.path, c.analysis.samples)
     fit(c.path)
     setBrief(null)
-    setBrief(await briefing(c, day, reqRef.current))
+    const n = ++briefN.current
+    const b = await briefing(c, day, reqRef.current)
+    if (n === briefN.current) setBrief(b) // another tour may have been picked meanwhile
   }
 
   const ask = async (q = text) => {
     const active = Object.values(filters).some(Boolean)
     if (!q.trim() && !active && !fc) return
     const r = applyFilters(parseRequest(q.trim() || 'safest fun tour today'), filters)
-    if (!/tomorrow|tmr/i.test(q) && !filters.day) r.day = 0
+    if (!/tomorrow|tmr/i.test(q) && !filters.day && r.day) { r.day = 0; r.understood = r.understood.map((u) => (u === 'tomorrow' ? 'today' : u)) }
     const useFc = r.day === 0 ? fc ?? null : null
     if (useFc) { r.fun = r.fun || /fun|steep/i.test(q) || !q.trim(); r.understood.push(`today’s forecast: ${RATING_NAMES[useFc.overall]}`) }
     reqRef.current = r
+    briefN.current++ // drop a briefing still loading for the last request
     setReq(r); setResults(null); setBrief(null); setPick(0)
     try {
       const out = await planTours(r, alpha, climbRate, descentRate, setStatus, useFc)
@@ -226,7 +230,7 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
             <>
               <p className="small">
                 <b>Face:</b> {Math.round(c.face.face.vertM * FT)}′ of fall line, averaging <b>{Math.round(c.face.face.avgSlope)}°</b> (max {Math.round(c.face.face.maxSlope)}°), facing {c.face.face.aspect}.
-                No 30°+ ground within ~130 ft and no avalanche terrain above it in the model.
+                No {c.face.underDeg}°+ ground within ~130 ft and no avalanche terrain above it in the model.
               </p>
               <p className="small">
                 <b>Time:</b> skin to the top {hm(c.face.approachH)} · ski the face {hm(c.face.faceSkiH)}
@@ -292,7 +296,7 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
               const when = brief?.start ? ` Start ${clockTime(brief.start)} at ${c.tour.trailheadName}, back about ${clockTime(brief.backBy)}.` : ` Start: ${c.tour.trailheadName}.`
               const note = `${(a.distanceM / MI).toFixed(1)} mi, ${Math.round(a.ascentM * FT).toLocaleString()} ft climb${lapTxt}, about ${hm(c.totalH)}.${when}`
               const res = await shareLink(c.tour.name, `${c.tour.name}: ${note}`, routeLink(c.tour.name, c.path, note))
-              setShareMsg(res === 'copied' ? 'Link copied: paste it into a message.' : '')
+              setShareMsg(res === 'copied' ? 'Link copied: paste it into a message.' : res === 'failed' ? 'Couldn’t share or copy the link.' : '')
             }}><Share2 size={15} /> Share</button>
           </div>
           {shareMsg && <p className="muted small">{shareMsg}</p>}

@@ -170,3 +170,32 @@ describe('hm', () => {
     expect(hm(1.9999)).toBe('2h 00m')
   })
 })
+
+describe('where terrain data did not load', () => {
+  const gap = (i: number) => i >= 10 && i < 20
+  const climb = Array.from({ length: 40 }, (_, i) => 2500 + i * 5)
+
+  it('does not add a drop to sea level', () => {
+    const samples = line(climb, (i) => (gap(i) ? { ele: null, slope: null, aspect: null, exposure: 3 } : {}))
+    expect(descentsOf(samples)).toEqual([])
+    expect(phasesOf(samples).map((l) => l.phase)).toEqual(['up'])
+  })
+
+  it('counts the climb across the gap', async () => {
+    let i = 0
+    vi.mocked(queryPoint).mockImplementation(async () => {
+      const k = i++
+      if (gap(k)) throw new Error('offline')
+      return { elevationM: 2500 + k * 5, slope: 14, aspect: 0 } as never
+    })
+    vi.mocked(exposureForPoints).mockImplementation(async (_a, pts) => new Uint8Array(pts.length))
+    const a = await analyseRoute([START, TOP], 20)
+    expect(a.ascentM).toBeCloseTo((a.samples.length - 1) * 5, 6)
+  })
+
+  it('says a pitch is unknown, not flat and north-facing', () => {
+    const samples = line(climb, (i) => (gap(i) ? { slope: null, aspect: null, exposure: 3 } : {}))
+    const [run] = descentsOf(samples, { reverse: true })
+    expect(run.pitches.map((p) => [p.avgSlope, p.maxSlope, p.aspect, p.exposure])).toEqual([[20, 20, 'N', 0], [null, null, '–', 3], [20, 20, 'N', 0]])
+  })
+})

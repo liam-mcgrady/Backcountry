@@ -76,6 +76,15 @@ export function turnaroundDate(t: TripPlan) {
   return new Date(`${lastDay(t)}T${t.turnaround}:00`)
 }
 
+/** What's wrong with the plan's dates and times, in words for "Still needed". */
+export function timeProblems(t: TripPlan, now = Date.now()): string[] {
+  const missing = [!t.date && 'a start day', !t.start && 'a start time', !t.turnaround && 'a turnaround time', !t.overdue && 'an overdue time'].filter(Boolean) as string[]
+  if (missing.length) return missing
+  if (t.overdue <= t.turnaround) return ['an overdue time later than turnaround']
+  // A plan left from an earlier day would set off no alarm on the contact's phone.
+  return overdueDate(t).getTime() <= now ? ['a day and overdue time that haven’t passed yet'] : []
+}
+
 const fmtTime = (hhmm: string) =>
   new Date(`2000-01-01T${hhmm}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 const fmtDay = (d: string) =>
@@ -147,8 +156,11 @@ export function overdueICS(t: TripPlan) {
   ].join('\r\n')
 }
 
-/** Share text (and optionally a file) via the phone's share sheet, else fall back. */
-export async function shareText(text: string, file?: File) {
+/**
+ * Share text (and optionally a file) via the phone's share sheet, else copy the text.
+ * Only "shared" means everything went out: "text-only" and "copied" leave the file behind.
+ */
+export async function shareText(text: string, file?: File): Promise<'shared' | 'text-only' | 'copied' | 'cancelled' | 'failed'> {
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
   try {
     if (file && nav.canShare?.({ files: [file] })) {
@@ -157,13 +169,15 @@ export async function shareText(text: string, file?: File) {
     }
     if (nav.share) {
       await nav.share({ text })
-      return 'shared'
+      return file ? 'text-only' : 'shared'
     }
   } catch (e) {
     if ((e as Error).name === 'AbortError') return 'cancelled'
   }
-  await navigator.clipboard?.writeText(text).catch(() => {})
-  return 'copied'
+  try {
+    await navigator.clipboard.writeText(text)
+    return 'copied'
+  } catch { return 'failed' }
 }
 
 export function smsLink(phones: string[], body: string) {

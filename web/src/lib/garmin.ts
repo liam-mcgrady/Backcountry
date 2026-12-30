@@ -5,7 +5,7 @@
 // Training & Planning → Courses, keeping the course points; "Send to Device" puts it on the
 // watch. Trackpoint times follow the planned pace, so the watch's virtual partner and
 // "time to finish" match the plan.
-import { phasesOf, type PlannedRoute, type RouteAnalysis, type RouteSample } from './route'
+import { bridgedEle, phasesOf, type PlannedRoute, type RouteAnalysis, type RouteSample } from './route'
 import { routeEnds } from './routeLayer'
 import { EXPOSURE_UNKNOWN } from './exposureClass'
 import { aspectName } from './terrain'
@@ -105,10 +105,10 @@ export function coursePoints(a: RouteAnalysis, fc: AvyForecast | null): CoursePo
 
 /** Seconds from the start to each sample at the planned pace (Munter: km + 100 m climbing = 1 unit). */
 export function plannedTimes(s: RouteSample[], climbRate: number, descentRate: number): number[] {
-  const t = [0]
+  const t = [0], z = bridgedEle(s)
   for (let i = 1; i < s.length; i++) {
     const km = (s[i].d - s[i - 1].d) / 1000
-    const dz = (s[i].ele ?? 0) - (s[i - 1].ele ?? 0)
+    const dz = z[i] - z[i - 1]
     const h = dz >= 0 ? (km + dz / 100) / climbRate : km / descentRate
     t.push(t[i - 1] + h * 3600)
   }

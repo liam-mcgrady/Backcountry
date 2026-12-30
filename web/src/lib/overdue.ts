@@ -49,7 +49,8 @@ export function getAlerts(): Alert[] {
 }
 function put(next: Alert[]) {
   cached = next
-  localStorage.setItem(KEY, JSON.stringify(next))
+  // A full phone mustn’t stop the request itself, above all a cancel. It stays in memory while the app is open.
+  try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* storage full */ }
   emit()
 }
 
