@@ -1,5 +1,4 @@
 // Turns the reviewer's answer into issues. The answer is untrusted model output, so check its shape.
-const MAX_ISSUES = 3
 
 const text = (value, limit) =>
   String(value ?? '').slice(0, limit).trim().replace(/@(?=\w)/g, '@\u200b') || 'Not given'
@@ -18,7 +17,7 @@ function parse(answer) {
   const data = lastJson(answer)
   const findings = data.findings ?? data.json?.findings
   if (!Array.isArray(findings)) throw new Error("The reviewer's answer has no list of findings.")
-  return findings.slice(0, MAX_ISSUES).filter((f) => typeof f?.title === 'string' && f.title.trim())
+  return findings.filter((f) => typeof f?.title === 'string' && f.title.trim())
 }
 
 function toIssue(f) {

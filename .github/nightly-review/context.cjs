@@ -12,7 +12,6 @@ const AREAS = {
   5: 'accessibility, offline use, performance, and docs that no longer match the app',
   6: 'activities other than skiing (hiking, climbing, biking, fishing, camping), and recently added features',
 }
-const MAX_WAITING = 6
 
 module.exports = async ({ github, context, core, day = new Date().getUTCDay() }) => {
   const { owner, repo } = context.repo
@@ -27,11 +26,6 @@ module.exports = async ({ github, context, core, day = new Date().getUTCDay() })
 
   if (openIssues.some((i) => has(i, 'agent:pause'))) {
     core.notice('Paused by an open issue labelled agent:pause.')
-    return core.setOutput('run', 'false')
-  }
-  const waiting = openIssues.filter((i) => has(i, 'agent:ready')).length
-  if (waiting >= MAX_WAITING) {
-    core.notice(`${waiting} issues are already waiting, so there is no review today.`)
     return core.setOutput('run', 'false')
   }
 
