@@ -60,6 +60,8 @@ import {
 import { DANGER_LAYERS, DANGER_MAX_ZOOM, addDangerLayer, setDangerData } from './lib/dangerLayer'
 import { dangerHTML, getZones, refreshZones, subscribeZones } from './lib/dangerZones'
 import { RATING_COLORS, RATING_NAMES } from './lib/avyforecast'
+import { loadStations, stationHTML, stationSnow } from './lib/snow'
+import { SNOW_LAYERS, addSnowLayer, refreshSnow } from './lib/snowLayer'
 import { MAX_TILES, ZONES, clearOffline, countTiles, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
 type Panel = 'none' | 'search' | 'sos' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
@@ -217,6 +219,7 @@ export default function App() {
   panelRef.current = (p: Panel) => setPanel(p)
   const [avOn, setAvOn] = useState(true)
   const [dangerOn, setDangerOn] = useState(true)
+  const [snowOn, setSnowOn] = useState(() => localStorage.getItem('backcountry.snowOn') === '1')
   const [wideView, setWideView] = useState(false)
   const zones = useSyncExternalStore(subscribeZones, getZones)
   const [avData, setAvData] = useState<AvalancheData | null>(null)
@@ -245,6 +248,7 @@ export default function App() {
       addMyTracksLayer(map)
       addLiveLayer(map)
       addRouteLayer(map)
+      addSnowLayer(map)
       addNotesLayer(map)
       setMapReady(true)
     })
@@ -310,6 +314,18 @@ export default function App() {
       const hit = map.getLayer('avalanches') && map.getLayoutProperty('avalanches', 'visibility') !== 'none'
         ? map.queryRenderedFeatures(e.point, { layers: ['avalanches'] })[0] : undefined
       if (hit) return showRecord(String(hit.properties.id))
+      const snowHit = map.getLayer('snow-dot') && map.getLayoutProperty('snow-dot', 'visibility') !== 'none'
+        ? map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: [...SNOW_LAYERS] })[0] : undefined
+      if (snowHit) {
+        const st = (await loadStations().catch(() => [])).find((s) => s.id === snowHit.properties.id)
+        if (tap !== tapN) return
+        if (st) {
+          popup.setLngLat([st.lng, st.lat]).setHTML('<div class="pt">Reading the station…</div>').addTo(map)
+          const snow = await stationSnow(st)
+          if (tap === tapN) popup.setHTML(stationHTML(st, snow))
+          return
+        }
+      }
       const noteHit = map.getLayer('notes') ? map.queryRenderedFeatures(e.point, { layers: ['notes'] })[0] : undefined
       if (noteHit) {
         setOpenNoteId(String(noteHit.properties.id))
@@ -396,6 +412,19 @@ export default function App() {
   }, [mapReady, dangerOn])
 
   useEffect(() => {
+    const m = mapRef.current
+    localStorage.setItem('backcountry.snowOn', snowOn ? '1' : '0')
+    if (!mapReady || !m) return
+    for (const id of SNOW_LAYERS) m.setLayoutProperty(id, 'visibility', snowOn ? 'visible' : 'none')
+    if (!snowOn) return
+    let t = 0
+    const go = () => { clearTimeout(t); t = window.setTimeout(() => { loadStations().then((all) => refreshSnow(m, all)).catch(() => setToast('Snow stations didn’t load.')) }, 400) }
+    go()
+    m.on('moveend', go)
+    return () => { clearTimeout(t); m.off('moveend', go) }
+  }, [mapReady, snowOn])
+
+  useEffect(() => {
     if (mapReady && mapRef.current) setNotesData(mapRef.current, notes)
   }, [mapReady, notes])
 
@@ -467,7 +496,7 @@ export default function App() {
       {toast && <div className="toast glass" onClick={() => setToastRaw(null)}>{toast}</div>}
       {coneState.follow && panel === 'none' && <CompassTune />}
       {terrain3d && panel === 'none' && (
-        <div className={`view3d glass ${coneState.has ? 'lower' : ''}`}>
+        <div className="view3d glass">
           <span>Relief</span>
           {[1, 1.4, 2].map((x) => (
             <button key={x} className={exaggeration === x ? 'on' : ''} onClick={() => setExaggeration(x)}>{x}×</button>
@@ -548,6 +577,8 @@ export default function App() {
           <label><input type="checkbox" checked={precipOn} onChange={(e) => setPrecipOn(e.target.checked)} /> Radar &amp; forecast precipitation</label>
           <label><input type="checkbox" checked={dangerOn} onChange={(e) => setDangerOn(e.target.checked)} /> Avalanche danger by forecast zone (zoom out to see it)</label>
           {dangerOn && <p className="muted small">{zones ? `Official ratings from avalanche.org, checked ${new Date(zones.at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Tap a zone for its rating and full forecast.` : zones === null ? 'Danger ratings didn’t load. They need signal the first time.' : 'Loading danger ratings…'}</p>}
+          <label><input type="checkbox" checked={snowOn} onChange={(e) => setSnowOn(e.target.checked)} /> Snow stations: depth and 24-hour change</label>
+          {snowOn && <p className="muted small">Tap a station for the last 7 days. Gray stations have no current reading, or haven’t loaded: zoom in.</p>}
           <label><input type="checkbox" checked={avOn} onChange={(e) => setAvOn(e.target.checked)} /> Avalanche history</label>
           {avOn && <AvalancheStatus data={avData} />}
           <label><input type="checkbox" checked={filterOn} onChange={(e) => { setFilterOn(e.target.checked); if (e.target.checked) setSlopeOn(false) }} /> Terrain filter (match the forecast)</label>

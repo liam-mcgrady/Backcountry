@@ -45,6 +45,23 @@ describe('tour links', () => {
     expect(linkedTour(new URL(tourLink(tour('Grizzly, lap 2'))).hash)).toEqual(tour('Grizzly, lap 2'))
   })
 
+  it('keeps a missing elevation missing, and a real sea-level one', () => {
+    const t = tour('Gaps')
+    t.points[0].ele = null
+    t.points[1].ele = 0
+    t.points.push({ t: T0 + 70000, lat: 40.602, lng: -111.598, ele: null, hr: null })
+    expect(linkedTour(new URL(tourLink(t)).hash)).toEqual(t)
+    expect(linkedTours(new URL(toursLink([t, tour('Whole')])).hash)).toEqual([t, tour('Whole')])
+  })
+
+  it('opens links made before missing elevations were marked', () => {
+    // Made by the version before this one from a tour whose middle point had no elevation.
+    const link = '#tour=v1,Old,1768492800,_uxvF~zchTWbAoDkG,yyo%40xyo%40w_p%40,%3FIwB,oFnFaH'
+    const old = tour('Old')
+    old.points[1].ele = 0 // what it always opened as
+    expect(linkedTour(link)).toEqual({ ...old, points: old.points.map((p) => expect.objectContaining({ ele: p.ele, t: p.t, hr: p.hr })) })
+  })
+
   it('packs several tours in one link', () => {
     const tours = [tour('One; first'), tour('Two')]
     expect(linkedTours(new URL(toursLink(tours)).hash)).toEqual(tours)

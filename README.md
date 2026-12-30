@@ -56,6 +56,8 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
   planned route, with what to do for skiing, fishing, riding, hiking or camping. Says what it couldn't check.
 - **Avalanche danger for every US zone**: official avalanche.org ratings on the map (zoom out), in the tap card and
   against planned routes. Expired ratings are dropped; the last ones are kept for no signal.
+- **Snow stations**: depth, 24-hour, 3-day and 7-day change and water content at about 900 USDA SNOTEL stations, on the map
+  and in Weather. The station list comes from `scripts/fetch-snotel.py`.
 - **Avalanche history** layer (date, outcome, trigger, size, terrain, weak layer, conditions).
   Waiting on a Utah Avalanche Center API token for real data.
 

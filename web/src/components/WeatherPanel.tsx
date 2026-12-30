@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
 import { HazardCard } from './HazardCard'
+import { SnowCard } from './SnowCard'
 import { clockTime, daylight } from '../lib/sun'
 import { cachedForecast, fetchPointForecast, type PointForecast } from '../lib/weather'
 
@@ -99,6 +100,8 @@ export function WeatherPanel({ onClose, getMapCenter, precipOn, onTogglePrecip }
               </div>
             ))}
           </div>
+
+          <SnowCard lat={fc.lat} lng={fc.lng} />
 
           <h3>Periods</h3>
           <div className="wx-periods">
