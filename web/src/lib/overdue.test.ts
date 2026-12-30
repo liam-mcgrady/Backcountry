@@ -68,6 +68,22 @@ describe('the overdue script', () => {
     expect(s.handle({ action: 'ping' }, T0 + 8 * H).timer).toBe(false)
     s.g.fail = false; s.checkAt(T0 + 8 * H + 5 * M); expect(s.mail.at(-1)!.subject).toBe('OVERDUE: check on Sam now')
   })
+  it('sends the reminder, the safe email and the late email later if they fail the first time', () => {
+    const due = T0 + 8 * H
+    const s = google()
+    s.handle(set(), T0); s.g.fail = true
+    expect(() => s.checkAt(due - 29 * M)).toThrow(); s.g.fail = false; s.checkAt(due - 24 * M)
+    expect(s.mail.map((m) => m.subject)).toEqual(['Check in by 7:00 PM'])
+    s.checkAt(due); s.g.fail = true
+    expect(s.handle(set({ rev: 2, due: due + 2 * H, dueText: '9:00 PM' }), due + M).ok).toBe(true)
+    s.g.fail = false; s.checkAt(due + 5 * M); s.checkAt(due + 10 * M)
+    expect(s.mail.slice(2).map((m) => m.subject)).toEqual(['Sam is running late but OK'])
+    s.checkAt(due + 2 * H); s.g.fail = true
+    const off = { action: 'cancel', id: 'trip-0001', rev: 3 }
+    s.handle(off, due + 2 * H + M); s.handle(off, due + 2 * H + 2 * M)
+    s.g.fail = false; s.checkAt(due + 2 * H + 5 * M); s.checkAt(due + 6 * H)
+    expect(s.mail.slice(4).map((m) => m.subject)).toEqual(['Sam is out safe'])
+  })
   it('refuses bad addresses and past times', () => {
     const s = google()
     expect(() => s.handle(set({ to: ['a@example.com,x'] }), T0)).toThrow('Check this email')
