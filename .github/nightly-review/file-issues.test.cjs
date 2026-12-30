@@ -21,7 +21,7 @@ test('rejects an answer it cannot read, instead of reporting no problems', () =>
   assert.throws(() => parse(json.slice(0, -5)), /no/)
   assert.throws(() => parse('```json\n{"findings":"none"}\n```'), /no list of findings/)
 })
-test('keeps at most three findings that have a title', () => {
-  assert.equal(parse(JSON.stringify({ findings: [finding, finding, finding, finding] })).length, 3)
+test('keeps every finding that has a title', () => {
+  assert.equal(parse(JSON.stringify({ findings: [finding, finding, finding, finding] })).length, 4)
   assert.deepEqual(parse('{"findings":[{"title":" "}]}'), [])
 })

@@ -10,8 +10,9 @@ handling, stale or misleading safety information, a choice in `decisions.md` tha
 without a test. Read the code around each change and the code that calls it. Skip style preferences,
 speculative rewrites, and problems that were there before.
 
-Report at most three findings, best first, and only ones you traced through the code. Finding nothing is
-a good result. This repository is public, so don't include exploit details or secrets.
+Report every problem you confirmed by tracing the code, most serious first. There is no limit on how many.
+Don't pad the list: finding nothing is a good result. This repository is public, so don't include exploit
+details or secrets.
 
 End your answer with a single JSON code block and nothing after it. Use an empty list if there is
 nothing to report:

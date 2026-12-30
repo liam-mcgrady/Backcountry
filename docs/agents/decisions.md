@@ -9,6 +9,12 @@ Liam chose email over paid texts, and wants it free for now. It's a Google Apps 
 user's own Google account, so there's no server, domain or shared secret. The app (`web/src/lib/overdue.ts`) says the alert
 is set or cancelled only after the script confirms it. Treat both as safety-critical.
 
+## 2026-12-30: No limit on bug fixes
+
+Liam asked for every bug that can be found to be fixed, with no limit. Claude Code's daily run looks for bugs itself
+as well as using Copilot's review, and opens one pull request per confirmed bug however many are waiting. Each bug
+must still be shown to be real, and safety-critical changes still need Liam's approval.
+
 ## 2026-12-29: Each route gets its own zone's avalanche danger
 
 The detailed forecast (`avyforecast.ts`) is for the Salt Lake mountains only. `forecastForRoute` in
