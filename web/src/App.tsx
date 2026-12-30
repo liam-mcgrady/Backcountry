@@ -221,6 +221,7 @@ export default function App() {
   const [dangerOn, setDangerOn] = useState(true)
   const [snowOn, setSnowOn] = useState(() => localStorage.getItem('backcountry.snowOn') === '1')
   const [wideView, setWideView] = useState(false)
+  const [popupOpen, setPopupOpen] = useState(false)
   const zones = useSyncExternalStore(subscribeZones, getZones)
   const [avData, setAvData] = useState<AvalancheData | null>(null)
   const avRef = useRef<AvalancheData | null>(null)
@@ -278,7 +279,9 @@ export default function App() {
       if (r) popup.setLngLat([r.lng, r.lat]).setHTML(recordHTML(r)).addTo(map)
     }
     // Tapping an item in the "nearby avalanches" list opens that record.
+    popup.on('close', () => setPopupOpen(false))
     popup.on('open', () => {
+      setPopupOpen(true)
       popup.getElement()?.addEventListener('click', (ev) => {
         const li = (ev.target as HTMLElement).closest('[data-av]') as HTMLElement | null
         if (li) showRecord(li.dataset.av!)
@@ -495,7 +498,7 @@ export default function App() {
       </div>
       {toast && <div className="toast glass" onClick={() => setToastRaw(null)}>{toast}</div>}
       {coneState.follow && panel === 'none' && <CompassTune />}
-      {terrain3d && panel === 'none' && (
+      {terrain3d && panel === 'none' && !popupOpen && ( // it would cover the popup on a phone
         <div className="view3d glass">
           <span>Relief</span>
           {[1, 1.4, 2].map((x) => (
