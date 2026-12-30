@@ -465,3 +465,15 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .hz-when { font-weight: 600; }
 .hz-item .link { color: inherit; text-decoration: underline; padding: 6px 0 2px; }
 .hz-item .pre { white-space: pre-wrap; font-size: 13px; margin: 6px 0 0; }
+
+/* Snow stations */
+.snow-pop a { font-weight: 600; display: inline-block; padding: 6px 0 0; }
+.snow-big { font-size: 26px; font-weight: 700; margin: 4px 0; }
+.snow-big span { font-size: 13px; font-weight: 400; }
+.snow-chg { display: flex; justify-content: space-between; gap: 8px; }
+.snow-line { display: block; width: 100%; height: auto; margin: 6px 0; background: #e0f2fe; border-radius: 6px; }
+.snow-line path { fill: none; stroke: #0369a1; stroke-width: 2; }
+.snow-row { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.snow-row a { font-weight: 600; }
+.snow-nums { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; }
+.snow-nums b { font-size: 16px; }
