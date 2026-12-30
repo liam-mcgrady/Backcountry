@@ -70,6 +70,8 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
   Climbs and runs, heart rate, profile, Munter pace, aspects skied, time in/below avalanche
   terrain, and a 3D fly-through.
 - **Field notes**: GPS-tagged notes, photos, red flags, snowpit/test results, observations.
+- **Automatic overdue email** (optional): emails your contacts your plan if you don't check in on time, even if your phone is dead.
+  Free, in your own Google account: [setup](overdue-alert/README.md).
 - **Safety check-in**: trip plan and gear check for ski touring, mountaineering, hiking, fly fishing,
   mountain biking, road cycling or camping, day trips or overnight, a calendar overdue alert on
   their phone, daylight warning, and during the trip: turnaround countdown, "I'm out safe",
@@ -80,7 +82,7 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
   tour" is complete; later tracks are outlines for now.
 
 ### Privacy
-No accounts, no server, no analytics. Tours, routes, notes and your location stay on your device.
+No accounts, no server, no analytics. (The optional overdue email runs in your own Google account.) Tours, routes, notes and your location stay on your device.
 Map tiles are requested from their providers like any map app; the weather lookup rounds your GPS
 position to ~1 km.
 

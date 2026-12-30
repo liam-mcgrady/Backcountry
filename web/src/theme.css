@@ -476,3 +476,13 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .snow-row a { font-weight: 600; }
 .snow-nums { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; }
 .snow-nums b { font-size: 16px; }
+
+/* Automatic overdue email */
+.od { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.od summary { font-weight: 600; cursor: pointer; }
+.od-contact { flex-wrap: wrap; }
+.od-email { flex: 1 0 100%; }
+.od-status { border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-weight: 600; background: #e5e7eb; color: #111827; }
+.od-status.ok { background: #dcfce7; color: #14532d; }
+.od-status.bad { background: #fee2e2; color: #7f1d1d; }
+.od-status button { display: block; margin-top: 8px; }
