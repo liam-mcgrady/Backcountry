@@ -196,6 +196,7 @@ export default function App() {
     unlockAudio()
     void cone?.enable()
     setExposureOn(true)
+    setLandOn(false)
     setSlopeOn(false) // one clear overlay in the field: avalanche terrain and runouts
     setPanel('none')
     if (!getRecording()) startRecording()
