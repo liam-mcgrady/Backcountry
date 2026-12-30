@@ -7,6 +7,8 @@
 // Mesonet) plus the next 24 h forecast snowfall (NWS). It's a rule of thumb on top of a terrain
 // model, not an avalanche forecast: read the UAC forecast for the real danger.
 
+import { sumOver } from './weather'
+
 export type SnowRunout = {
   alpha: number
   newIn: number // last 3 days, inches (station average)
@@ -42,15 +44,14 @@ async function station(id: string, name: string) {
   return { name, newIn, depthIn: last.snowd, date: last.date }
 }
 
-async function forecast24(): Promise<number | null> {
+export async function forecast24(): Promise<number | null> {
   const r = await fetch(GRID, { headers: { Accept: 'application/geo+json' } })
   if (!r.ok) return null
-  const v = (await r.json()).properties?.snowfallAmount?.values as { validTime: string; value: number | null }[] | undefined
-  if (!v) return null
-  const end = Date.now() + 24 * 3600e3
-  let mm = 0
-  for (const x of v) { const t = new Date(x.validTime.split('/')[0]).getTime(); if (t >= Date.now() - 3600e3 && t < end) mm += x.value ?? 0 }
-  return mm / 25.4
+  const snow = (await r.json()).properties?.snowfallAmount as Parameters<typeof sumOver>[0]
+  if (!snow?.values) return null
+  // Only the part of each forecast period (often 6 h) that falls in the next 24 h.
+  const now = Date.now()
+  return sumOver(snow, now, now + 24 * 3600e3) / 25.4
 }
 
 /** The rule: alpha 24° (typical) with little new snow, down to 17° (extreme) after a big cycle. */
