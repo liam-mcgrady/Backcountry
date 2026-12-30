@@ -52,6 +52,8 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
 ### Conditions
 - **Weather**: NWS point forecast for the map centre or your GPS: new snow 24/48/72 h, periods
   with wind, gusts and snow level, active NWS alerts, sunrise/sunset/last light. Viewable offline.
+- **Weather hazards by activity**: lightning, high wind, heat, wind chill and every official alert, at one spot or along a
+  planned route, with what to do for skiing, fishing, riding, hiking or camping. Says what it couldn't check.
 - **Avalanche danger for every US zone**: official avalanche.org ratings on the map (zoom out), in the tap card and
   against planned routes. Expired ratings are dropped; the last ones are kept for no signal.
 - **Avalanche history** layer (date, outcome, trigger, size, terrain, weak layer, conditions).
