@@ -29,6 +29,8 @@ function AlertBar() {
 }
 
 const MPH = 2.23694
+/** Fewer GPS points than this don't make a tour. */
+const MIN_POINTS = 5
 const EXPOSURE_TAG: Record<ExposureClass, { text: string; cls: string }> = {
   0: { text: 'Not in or below avalanche terrain', cls: 'ok' },
   1: { text: 'Below avalanche terrain (runout)', cls: 'warn' },
@@ -65,6 +67,7 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
   const [confirmStop, setConfirmStop] = useState(false)
   const [saving, setSaving] = useState('')
   const [saveFailed, setSaveFailed] = useState(false)
+  const [tooShort, setTooShort] = useState(false)
   const lastQuery = useRef(0)
   const guide = useGuide(map, rec)
 
@@ -99,7 +102,7 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
   const finish = async () => {
     setConfirmStop(false)
     setSaveFailed(false)
-    if (rec.points.length < 5) { R.finish(); return }
+    if (rec.points.length < MIN_POINTS) { setTooShort(true); return } // never delete it from the save button
     setSaving('Saving and analysing your tour…')
     const d = new Date(rec.startedAt)
     const name = `Tour ${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${trip?.route ? `: ${trip.route}` : ''}`
@@ -156,6 +159,7 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
       )}
       {(err || saving) && <p className="muted small">{saving || err}</p>}
       {saveFailed && <div className="rec-turn bad" role="alert">Your tour didn’t save, but the recording is still here. Free up some space on your phone, then tap Finish to try again. If it still fails, close the app and open it again.</div>}
+      {tooShort && nPts < MIN_POINTS && <div className="rec-turn warn" role="alert">Not saved: only {nPts} GPS point{nPts === 1 ? '' : 's'} so far, too few for a tour. {paused ? 'Resume to keep recording' : 'Keep recording in the open'}, or tap Finish, then Discard.</div>}
       {rec.gaps > 0 && !saving && <p className="muted small">{rec.gaps} GPS gap{rec.gaps > 1 ? 's' : ''}{R.NATIVE ? ': check Settings → Backcountry → Location is set to Always.' : ': keep the app open with the screen on while recording.'}</p>}
       <div className="rec-actions">
         {paused
