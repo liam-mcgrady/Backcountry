@@ -97,7 +97,7 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
   const turn = trip ? turnaroundDate(trip) : null
   const toTurn = turn ? (turn.getTime() - now) / 1000 : null
   const gpsStale = s.lastFixAgeS != null && s.lastFixAgeS > 30
-  usableAt.current = usableFixAt(usableAt.current, s, now)
+  usableAt.current = paused ? null : usableFixAt(usableAt.current, s, now, rec.resumedAt ?? rec.startedAt)
   const off = alertsOff(paused, usableAt.current, now)
 
   const finish = async () => {

@@ -18,6 +18,12 @@ it('does not count fixes too weak to be checked', () => {
   at = usableFixAt(at, { accuracyM: 12, lastFixAgeS: 0 }, NOW + 45_000)
   expect(alertsOff(false, at, NOW + 45_000)).toBeNull()
 })
-it('leaves "waiting for GPS" alone before the first fix', () => {
-  expect(alertsOff(false, null, NOW)).toBeNull()
+it('waits for GPS until a fix has been checked', () => {
+  expect(alertsOff(false, null, NOW)).toMatch(/waiting for GPS/)
+})
+it('does not count a fix that came in while paused', () => {
+  const resumed = NOW
+  const at = usableFixAt(null, { accuracyM: 5, lastFixAgeS: 2 }, NOW + 1000, resumed)
+  expect(alertsOff(false, at, NOW + 1000)).toMatch(/waiting for GPS/)
+  expect(alertsOff(false, usableFixAt(at, { accuracyM: 5, lastFixAgeS: 0 }, NOW + 2000, resumed), NOW + 2000)).toBeNull()
 })
