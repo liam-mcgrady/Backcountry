@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Sheet } from './Sheet'
 import { Profile } from './Profile'
 import { importTrackFile } from '../lib/importTrack'
-import { dbAll, dbDelete, dbPut, saveFailedText } from '../lib/db'
+import { dbAll, dbPut, saveFailedText } from '../lib/db'
+import { deleteTour, listMoments } from '../lib/moments'
 import { analyseTour, dur, ft, mi, trackedS, type Tour } from '../lib/tour'
 import { ASPECTS } from '../lib/terrain'
 import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
@@ -171,8 +172,9 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
         )}
 
         <button className="danger link" onClick={async () => {
-          if (!confirm(`Delete "${sel.name}"?`)) return
-          await dbDelete('tours', sel.id)
+          const kept = await listMoments(sel.id).catch(() => [])
+          if (!confirm(`Delete "${sel.name}"?${kept.length ? ' The notes, photos and videos you added to it will be deleted too.' : ''}`)) return
+          try { await deleteTour(sel.id) } catch { return setBusy('This tour didn’t delete. Close the app, open it again and try once more.') }
           setTours((all) => all.filter((x) => x.id !== sel.id))
           setSel(null)
           onShow(null)
