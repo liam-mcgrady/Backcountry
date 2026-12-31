@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ all: vi.fn(), del: vi.fn() }))
-vi.mock('./db', () => ({ dbAll: h.all, dbDelete: h.del, dbPut: vi.fn() }))
+const h = vi.hoisted(() => ({ all: vi.fn(), del: vi.fn(), put: vi.fn(async () => {}) }))
+vi.mock('./db', () => ({ dbAll: h.all, dbDelete: h.del, dbPut: h.put }))
 import { deleteTour } from './moments'
 
 beforeEach(() => {
@@ -17,4 +17,9 @@ it('keeps the tour when a moment cannot be deleted', async () => {
   h.del.mockRejectedValueOnce(new Error('no'))
   await expect(deleteTour('a')).rejects.toThrow()
   expect(h.del.mock.calls.some(([s]) => s === 'tours')).toBe(false)
+})
+it('puts back what was already deleted when a later delete fails', async () => {
+  h.del.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('no'))
+  await expect(deleteTour('a')).rejects.toThrow()
+  expect(h.put.mock.calls).toEqual([['moments', { id: 'm3', tourId: 'a', t: 5 }]])
 })
