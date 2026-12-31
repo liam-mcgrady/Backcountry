@@ -7,7 +7,7 @@ import { RouteProfile, sampleReadout } from './RouteProfile'
 import { dbAll, dbDelete, dbGet, dbPut, saveFailedText } from '../lib/db'
 import {
   DEFAULT_CLIMB_RATE, DEFAULT_DESCENT_RATE, analyseRoute, descentsOf, isSkinTrack, hm, routeGPX, routeLength, waypointsFromGPX,
-  type LngLat, type PlannedRoute, type RouteAnalysis, type RouteSample,
+  type LngLat, type PlannedRoute, type RouteSample,
 } from '../lib/route'
 import { setRouteCursor, setRouteLine, setRoutePick } from '../lib/routeLayer'
 import { PROBLEM_NAMES, RATING_NAMES, alignRoute, loadForecast, problemsAt, type AvyForecast } from '../lib/avyforecast'
@@ -15,6 +15,7 @@ import { forecastForRoute, getZones, refreshZones, subscribeZones } from '../lib
 import { ZoneForecast } from './ZoneForecast'
 import { HazardCard } from './HazardCard'
 import { routePoints } from '../lib/hazards'
+import { analysisFor, type Worked } from '../lib/routeAnalysis'
 import { findRoute } from '../lib/exposure'
 import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import { ASPECTS } from '../lib/terrain'
@@ -71,7 +72,9 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
   const [routes, setRoutes] = useState<PlannedRoute[]>([])
   const [mode, setMode] = useState<Mode>('list')
   const [route, setRoute] = useState<PlannedRoute | null>(null)
-  const [analysis, setAnalysis] = useState<RouteAnalysis | null>(null)
+  // The line these numbers were worked out for goes with them, so they're never shown for another one.
+  const [worked, setWorked] = useState<Worked | null>(null)
+  const analysis = analysisFor(worked, route?.waypoints, alpha, mode === 'draw')
   const [busy, setBusy] = useState(false)
   const [cursor, setCursor] = useState<number | null>(null)
   // A pitch picked in the descent table, highlighted on the map.
@@ -125,7 +128,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
     if (!startAt) return
     history.current = []
     setRoute({ ...newRoute(), via: [startAt.at], waypoints: [startAt.at], avoid: 1 })
-    setAnalysis(null)
+    setWorked(null)
     setMode('draw')
   }, [startAt?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const smart = route?.via != null
@@ -199,16 +202,16 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
 
   // Draw the line now; analyse terrain shortly after the last change.
   useEffect(() => {
-    if (!route) { setRouteLine(map, []); setAnalysis(null); return }
+    if (!route) { setRouteLine(map, []); setWorked(null); return }
     setRouteLine(map, route.waypoints, null)
-    if (route.waypoints.length < 2) { setAnalysis(null); return }
+    if (route.waypoints.length < 2) { setWorked(null); return }
     let alive = true
     setBusy(true)
     const t = setTimeout(async () => {
       try {
         const a = await analyseRoute(route.waypoints, alpha, climbRate, descentRate)
         if (!alive) return
-        setAnalysis(a)
+        setWorked({ a, line: route.waypoints })
         setRouteLine(map, route.waypoints, a.samples)
       } finally {
         if (alive) setBusy(false)
@@ -496,7 +499,7 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
       <input ref={fileRef} type="file" accept=".gpx,application/gpx+xml" hidden
         onChange={(e) => { const f = e.target.files?.[0]; if (f) importGPX(f); e.target.value = '' }} />
       <div className="stack">
-        <button className="primary" onClick={() => { history.current = []; setRoute({ ...newRoute(), via: [], avoid: 1 }); setMode('draw'); setAnalysis(null) }}><Plus size={16} /> New route</button>
+        <button className="primary" onClick={() => { history.current = []; setRoute({ ...newRoute(), via: [], avoid: 1 }); setMode('draw'); setWorked(null) }}><Plus size={16} /> New route</button>
         <button onClick={() => fileRef.current?.click()}><Upload size={15} /> Import a GPX route</button>
       </div>
       {msg && <p className="err">{msg}</p>}
