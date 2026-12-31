@@ -63,7 +63,8 @@ import { dangerHTML, getZones, refreshZones, subscribeZones } from './lib/danger
 import { RATING_COLORS, RATING_NAMES } from './lib/avyforecast'
 import { loadStations, stationHTML, stationSnow } from './lib/snow'
 import { SNOW_LAYERS, addSnowLayer, refreshSnow } from './lib/snowLayer'
-import { MAX_TILES, ZONES, clearOffline, countTiles, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
+import { ZONES, clearOffline, storageEstimate, type BBox } from './lib/offline'
+import { cancelOffline, forgetFinished, offlineJob, saveArea, setOfflineStatus, subscribeOffline } from './lib/offlineJob'
 
 type Panel = 'none' | 'search' | 'sos' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
 const M_TO_FT = 3.28084
@@ -748,10 +749,8 @@ function AspectLegend({ inline }: { inline?: boolean }) {
 }
 
 function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getViewBBox: () => BBox; onClose: () => void }) {
-  const [progress, setProgress] = useState<{ done: number; total: number; failed: number } | null>(null)
-  const [status, setStatus] = useState('')
+  const { progress, running, status } = useSyncExternalStore(subscribeOffline, offlineJob)
   const [usage, setUsage] = useState<string>('')
-  const abortRef = useRef<AbortController | null>(null)
   const base = BASEMAPS.find((b) => b.id === basemap) ?? BASEMAPS[0]
   const offlineBase = base.offline ? base : BASEMAPS[0]
 
@@ -759,32 +758,10 @@ function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getV
     const e = await storageEstimate()
     if (e) setUsage(`${e.usedMB.toFixed(0)} MB used of ~${(e.quotaMB / 1000).toFixed(1)} GB available`)
   }
-  useEffect(() => { refreshUsage() }, [])
+  useEffect(() => { refreshUsage() }, [running])
+  useEffect(() => forgetFinished, [])
 
-  const download = async (bbox: BBox, name: string) => {
-    const n = countTiles(bbox, offlineBase.id)
-    if (n > MAX_TILES) { setStatus(`That area is too big to save (${n.toLocaleString()} tiles, the most is ${MAX_TILES.toLocaleString()}). Zoom in and try again.`); return }
-    abortRef.current?.abort()
-    const ac = new AbortController()
-    abortRef.current = ac
-    const plan = planDownload(bbox, offlineBase.id)
-    setStatus(`Downloading ${name} (${plan.urls.length.toLocaleString()} tiles)…`)
-    setProgress({ done: 0, total: plan.urls.length, failed: 0 })
-    // Starting another area cancels this download, and then the panel belongs to the new one.
-    const current = () => abortRef.current === ac
-    try {
-      const r = await runDownload(plan, (done, total, failed) => { if (current() && !ac.signal.aborted) setProgress({ done, total, failed }) }, ac.signal)
-      if (!current()) return
-      setStatus(ac.signal.aborted ? 'Cancelled.' : `${name} saved for offline${r.failed ? ` (${r.failed} tiles failed — try again)` : ''}.`)
-      if (ac.signal.aborted) setProgress(null)
-    } catch (e) {
-      if (!current()) return
-      setProgress(null)
-      // Clearing offline data stops the download and shows its own message.
-      if ((e as Error).name !== 'AbortError') setStatus(`${name} wasn't saved: ${(e as Error).message}`)
-    }
-    refreshUsage()
-  }
+  const download = (bbox: BBox, name: string) => void saveArea(bbox, name, offlineBase.id)
 
   return (
     <Sheet title="Offline maps" onClose={onClose}>
@@ -805,8 +782,8 @@ function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getV
       )}
       {status && <p>{status}</p>}
       <div className="row">
-        {progress && progress.done < progress.total && <button onClick={() => abortRef.current?.abort()}>Cancel</button>}
-        <button className="danger" onClick={async () => { await clearOffline(); setStatus('Offline data cleared.'); refreshUsage() }}>
+        {running && <button onClick={cancelOffline}>Cancel</button>}
+        <button className="danger" onClick={async () => { await clearOffline(); setOfflineStatus('Offline data cleared.'); refreshUsage() }}>
           Clear offline data
         </button>
       </div>
