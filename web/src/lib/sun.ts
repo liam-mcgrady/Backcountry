@@ -45,3 +45,11 @@ export function daylight(lat: number, lng: number, date = new Date()): Daylight 
 }
 
 export const clockTime = (d: Date | null) => (d ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '–')
+
+/** Latest start that still finishes by last light, or null when that would be the day before. */
+export function latestStart(dusk: Date, hours: number): Date | null {
+  const start = new Date(dusk.getTime() - hours * 3.6e6)
+  const midnight = new Date(dusk)
+  midnight.setHours(0, 0, 0, 0)
+  return start >= midnight ? start : null
+}
