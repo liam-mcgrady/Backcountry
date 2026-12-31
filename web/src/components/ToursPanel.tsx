@@ -55,8 +55,8 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
       await dbPut('tours', t).catch(() => {}) // worked out again next time
       setTours((all) => all.map((x) => (x.id === t.id ? t : x)))
       if (n !== openN.current) return
-      setBusy('')
     }
+    setBusy('') // also when an earlier tap is still being analysed
     setSel(t)
     onShow(t)
   }
