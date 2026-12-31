@@ -9,17 +9,18 @@ import { exposureAt } from '../lib/exposure'
 import { EXPOSURE_UNKNOWN, type ExposureClass } from '../lib/exposureClass'
 import { turnaroundDate, type TripPlan } from '../lib/trip'
 import { alertLevel, alertNoData, alertText, alertsEnabled, announce, setAlertsEnabled, subscribeAlerts, unlockAudio } from '../lib/alerts'
+import { alertsOff, usableFixAt } from '../lib/alertStatus'
 import { GuideLine, GuidePanel, useGuide } from './GuidePanel'
 import { Volume2, VolumeX } from 'lucide-react'
 
-/** Avalanche alert status and controls. */
-function AlertBar() {
+/** Avalanche alert status and controls. `off`: why the ground isn't being checked right now, if it isn't. */
+function AlertBar({ off }: { off: string | null }) {
   const lv = useSyncExternalStore(subscribeAlerts, alertLevel)
   const noData = useSyncExternalStore(subscribeAlerts, alertNoData)
   const on = useSyncExternalStore(subscribeAlerts, alertsEnabled)
   return (
-    <div className={`alertbar ${noData ? 'nodata' : `l${lv ?? 0}`}`}>
-      <span>{noData ? 'No avalanche data here: alerts can’t warn you' : lv == null ? 'Avalanche alerts: waiting for GPS…' : alertText(lv)}</span>
+    <div className={`alertbar ${off || noData ? 'nodata' : `l${lv ?? 0}`}`}>
+      <span>{off ?? (noData ? 'No avalanche data here: alerts can’t warn you' : lv == null ? 'Avalanche alerts: waiting for GPS…' : alertText(lv))}</span>
       <button className="link" onClick={() => { unlockAudio(); announce(3) }}>Test</button>
       <button className="link" onClick={() => setAlertsEnabled(!on)} aria-label={on ? 'Mute alerts' : 'Turn alerts on'}>
         {on ? <Volume2 size={17} /> : <VolumeX size={17} />}
@@ -66,6 +67,7 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
   const [saving, setSaving] = useState('')
   const [saveFailed, setSaveFailed] = useState(false)
   const lastQuery = useRef(0)
+  const usableAt = useRef<number | null>(null)
   const guide = useGuide(map, rec)
 
   useEffect(() => {
@@ -95,6 +97,8 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
   const turn = trip ? turnaroundDate(trip) : null
   const toTurn = turn ? (turn.getTime() - now) / 1000 : null
   const gpsStale = s.lastFixAgeS != null && s.lastFixAgeS > 30
+  usableAt.current = usableFixAt(usableAt.current, s, now)
+  const off = alertsOff(paused, usableAt.current, now)
 
   const finish = async () => {
     setConfirmStop(false)
@@ -141,11 +145,11 @@ export function RecordCard({ map, alpha, trip, getHeading, onFinished }: {
         </div>
         <div><b>{ft(s.descentM).toLocaleString()}′</b><span>descended</span></div>
       </div>}
-      <AlertBar />
+      <AlertBar off={off} />
       <GuidePanel g={guide} rec={rec} getHeading={getHeading} />
       {here && (
-        <div className={`rec-here ${EXPOSURE_TAG[here.cls].cls}`}>
-          Here: <b>{here.slope.toFixed(0)}° {aspectName(here.aspect)}</b>
+        <div className={`rec-here ${off ? 'nodata' : EXPOSURE_TAG[here.cls].cls}`}>
+          {off ? 'Last spot checked' : 'Here'}: <b>{here.slope.toFixed(0)}° {aspectName(here.aspect)}</b>
           {' '}· {EXPOSURE_TAG[here.cls].text}
         </div>
       )}
