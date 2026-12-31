@@ -27,6 +27,8 @@ it('still keeps it while the app is open when the phone is full', () => {
 it('counts a new note as unsaved only once something is written', () => {
   expect(D.unsaved(note({ lat: 40.6, lng: -111.6, locationSource: 'gps' }), undefined)).toBe(false)
   expect(D.unsaved(note({ tempF: -5 }), undefined)).toBe(true)
+  expect(D.unsaved(note({ kind: 'redflag' }), undefined)).toBe(true)
+  expect(D.unsaved(note({ kind: 'summit', locationSource: 'map' }), undefined)).toBe(false) // a tapped spot, nothing filled in
   expect(D.unsaved(note({ photoIds: ['p'] }), undefined)).toBe(true)
 })
 it('counts a saved note as unsaved only when it differs', () => {
