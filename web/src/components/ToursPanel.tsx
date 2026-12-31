@@ -32,6 +32,9 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
   const [busy, setBusy] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const [recording, setRecording] = useState(false)
+  // Counts taps: a slow analysis must not take over the screen after another tour was tapped or the panel closed.
+  const openN = useRef(0)
+  useEffect(() => () => { openN.current++ }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     dbAll<Tour>('tours').then((t) => {
@@ -42,14 +45,16 @@ export function ToursPanel({ onClose, onShow, onShowAll, alpha, notes, openId, o
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = async (t: Tour) => {
+    const n = ++openN.current
     // Re-analyse if the runout setting changed since it was saved, or avalanche data was missing then.
     if (!t.analysis || t.analysis.alpha !== alpha || t.analysis.unknownS) {
       setBusy('Analysing…')
       try {
         t = { ...t, analysis: await analyseTour(t.points, alpha) }
-      } catch (e) { return setBusy(`Couldn’t analyse ${t.name}: ${(e as Error).message}`) }
+      } catch (e) { if (n === openN.current) setBusy(`Couldn’t analyse ${t.name}: ${(e as Error).message}`); return }
       await dbPut('tours', t).catch(() => {}) // worked out again next time
       setTours((all) => all.map((x) => (x.id === t.id ? t : x)))
+      if (n !== openN.current) return
       setBusy('')
     }
     setSel(t)
