@@ -9,6 +9,6 @@ export type Worked = { a: RouteAnalysis; line: LngLat[] }
  * screen says "analysing…".
  */
 export function analysisFor(w: Worked | null, line: LngLat[] | undefined, alpha: number, drawing: boolean): RouteAnalysis | null {
-  if (!w || !line) return null
-  return drawing || (w.line === line && w.a.alpha === alpha) ? w.a : null
+  if (!w || !line || w.a.alpha !== alpha) return null
+  return drawing || w.line === line ? w.a : null
 }

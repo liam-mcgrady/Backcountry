@@ -13,6 +13,7 @@ it('shows none for an edited line until its own are ready', () => {
 })
 it('shows none after the runout setting changes', () => {
   expect(analysisFor(w, line, 17, false)).toBeNull()
+  expect(analysisFor(w, line, 17, true)).toBeNull()
 })
 it('keeps the last numbers up while drawing', () => {
   expect(analysisFor(w, edited, 20, true)).toBe(w.a)
