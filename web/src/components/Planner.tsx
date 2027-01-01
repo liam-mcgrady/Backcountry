@@ -21,7 +21,7 @@ import { EXPOSURE_LINE_COLORS } from '../lib/tourLayer'
 import { ASPECTS } from '../lib/terrain'
 import { downloadFile } from '../lib/trip'
 import type { Tour } from '../lib/tour'
-import { clockTime, daylight } from '../lib/sun'
+import { clockTime, daylight, latestStart } from '../lib/sun'
 import { AskPlan, ForecastCard } from './AskPlan'
 import { DescentList } from './DescentList'
 import { GARMIN_COURSES_URL, coursePoints, gpxWaypoints, routeTCX } from '../lib/garmin'
@@ -446,7 +446,12 @@ export function Planner({ map, active, alpha, clickRef, onClose, onFly, startAt,
               const dl = daylight(s0.lat, s0.lng)
               if (!dl.dusk) return null
               // Moving time plus ~25% for breaks and transitions, finishing by last light.
-              const latest = new Date(dl.dusk.getTime() - a.hours * 1.25 * 3.6e6)
+              const need = a.hours * 1.25, latest = latestStart(dl.dusk, need)
+              if (!latest) return (
+                <p className="small warn-text">
+                  Too long to finish by last light in one day: about <b>{hm(need)}</b> with breaks (moving time + 25%). Plan a night out or a shorter route.
+                </p>
+              )
               return (
                 <p className="muted small">
                   To finish by last light today ({clockTime(dl.dusk)}), start by <b>{clockTime(latest)}</b> (moving time + 25% for breaks).
