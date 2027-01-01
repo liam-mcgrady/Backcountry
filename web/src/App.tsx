@@ -65,6 +65,8 @@ import { loadStations, stationHTML, stationSnow } from './lib/snow'
 import { landAt, landHTML } from './lib/land'
 import { addLandLayer } from './lib/landLayer'
 import { LandLegend } from './components/LandCard'
+import { LEVELS, gaugeDetail, gaugeHTML, knownGauges } from './lib/rivers'
+import { RIVER_LAYERS, RIVER_MIN_ZOOM, addRiverLayer, refreshRivers } from './lib/riverLayer'
 import { SNOW_LAYERS, addSnowLayer, refreshSnow } from './lib/snowLayer'
 import { MAX_TILES, ZONES, clearOffline, countTiles, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
@@ -227,6 +229,8 @@ export default function App() {
   const [dangerOn, setDangerOn] = useState(true)
   const [landOn, setLandOn] = useState(false)
   const exposureBeforeLand = useRef(true)
+  const [riversOn, setRiversOn] = useState(() => localStorage.getItem('backcountry.riversOn') === '1')
+  const [riverNote, setRiverNote] = useState<string | undefined>()
   const [snowOn, setSnowOn] = useState(() => localStorage.getItem('backcountry.snowOn') === '1')
   const [wideView, setWideView] = useState(false)
   const [popupOpen, setPopupOpen] = useState(false)
@@ -258,6 +262,7 @@ export default function App() {
       addLiveLayer(map)
       addRouteLayer(map)
       addLandLayer(map)
+      addRiverLayer(map)
       addSnowLayer(map)
       addNotesLayer(map)
       setMapReady(true)
@@ -335,6 +340,23 @@ export default function App() {
           popup.setLngLat([st.lng, st.lat]).setHTML('<div class="pt">Reading the station…</div>').addTo(map)
           const snow = await stationSnow(st)
           if (tap === tapN) popup.setHTML(stationHTML(st, snow))
+          return
+        }
+      }
+      const riverHit = map.getLayer('river-dot') && map.getLayoutProperty('river-dot', 'visibility') !== 'none'
+        ? map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: [...RIVER_LAYERS] })[0] : undefined
+      if (riverHit) {
+        const g = (await knownGauges()).find((x) => x.id === riverHit.properties.id)
+        if (tap !== tapN) return
+        if (g) {
+          popup.setLngLat([g.lng, g.lat]).setHTML(gaugeHTML(g, undefined)).addTo(map)
+          // Put the gauge low and centered, so the whole card fits between the top buttons and the credits.
+          map.easeTo({ center: [g.lng, g.lat], offset: [0, map.getContainer().clientHeight * 0.18], duration: 400 })
+          const d = await gaugeDetail(g)
+          if (tap !== tapN) return
+          popup.setHTML(gaugeHTML(g, d))
+          // The popup focuses its first link, which can scroll a rising-water warning out of view.
+          popup.getElement()?.querySelector('.snow-pop')?.scrollTo(0, 0)
           return
         }
       }
@@ -431,6 +453,20 @@ export default function App() {
     const m = mapRef.current
     if (mapReady && m) for (const id of DANGER_LAYERS) m.setLayoutProperty(id, 'visibility', dangerOn ? 'visible' : 'none')
   }, [mapReady, dangerOn])
+
+  useEffect(() => {
+    const m = mapRef.current
+    try { localStorage.setItem('backcountry.riversOn', riversOn ? '1' : '0') } catch { /* storage full or blocked */ }
+    if (!mapReady || !m) return
+    for (const id of RIVER_LAYERS) m.setLayoutProperty(id, 'visibility', riversOn ? 'visible' : 'none')
+    if (!riversOn) return
+    let t = 0
+    const go = () => { clearTimeout(t); t = window.setTimeout(() => { refreshRivers(m).then(setRiverNote).catch(() => setRiverNote('River gauges didn’t load.')) }, 600) }
+    go()
+    const every = setInterval(go, 15 * 60_000)
+    m.on('moveend', go)
+    return () => { clearTimeout(t); clearInterval(every); m.off('moveend', go) }
+  }, [mapReady, riversOn])
 
   useEffect(() => {
     const m = mapRef.current
@@ -604,6 +640,15 @@ export default function App() {
             if (on) { exposureBeforeLand.current = exposureOn; setExposureOn(false); setSlopeOn(false) } else if (exposureBeforeLand.current) setExposureOn(true)
           }} /> Public and private land</label>
           {landOn && <p className="muted small">Avalanche terrain is hidden while this is on. Stripes mean private, or that the map doesn’t say who owns it. From the BLM. Boundaries can be off.</p>}
+          <label><input type="checkbox" checked={riversOn} onChange={(e) => {
+            setRiversOn(e.target.checked)
+            const m = mapRef.current
+            if (e.target.checked && m && m.getZoom() < RIVER_MIN_ZOOM) m.easeTo({ zoom: RIVER_MIN_ZOOM })
+          }} /> River gauges: flow and water temperature</label>
+          {riversOn && <>
+            <p className="muted small river-key">{Object.values(LEVELS).map((l) => <span key={l.words}><i style={{ background: l.color }} />{l.words}</span>)}<span><i style={{ background: '#6b7280' }} />Can’t compare</span></p>
+            <p className="muted small">Compared with this date in past years. Tap a gauge for its last 7 days.{riverNote ? ` ${riverNote}` : ''}</p>
+          </>}
           <label><input type="checkbox" checked={snowOn} onChange={(e) => setSnowOn(e.target.checked)} /> Snow stations: depth and 24-hour change</label>
           {snowOn && <p className="muted small">Tap a station for the last 7 days. Gray stations have no current reading, or haven’t loaded: zoom in.</p>}
           <label><input type="checkbox" checked={avOn} onChange={(e) => setAvOn(e.target.checked)} /> Avalanche history</label>
