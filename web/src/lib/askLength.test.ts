@@ -21,6 +21,7 @@ it('ranks a tour past the limit lower and says so', () => {
 it('finds "long" only as a word, and at least as a minimum', () => {
   expect(parseRequest('bring my dog along to a lake').minClimbFt).toBeNull()
   expect(parseRequest('not too long').minClimbFt).toBeNull()
+  expect(parseRequest('not as long, with a lake').minClimbFt).toBeNull()
   expect(parseRequest('long day with views').minClimbFt).toBe(1500)
   expect(parseRequest('at least 2,000 ft')).toMatchObject({ minClimbFt: 2000, maxClimbFt: null })
   expect(parseRequest('under 1000 ft')).toMatchObject({ minClimbFt: null, maxClimbFt: 1000 })

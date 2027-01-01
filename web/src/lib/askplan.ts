@@ -131,7 +131,7 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
   if (mi) { maxMiles = Number(mi[1]); understood.push(`up to ${maxMiles} mi each way`) }
   if (!ft && /short|quick|half.?day|couple (?:of )?hours|morning|easy day/.test(t)) { maxClimbFt = 1200; understood.push('a short tour') }
   // Not 'along', 'no longer than' or 'not too long'.
-  const t2 = t.replace(/\b(?:no|not|nothing|isn['’]?t)\s+(?:(?:too|that|so|very)\s+)?long(?:er)?\b|\bas long as\b/g, ' ')
+  const t2 = t.replace(/\b(?:no|not|nothing|isn['’]?t)\s+(?:(?:too|that|so|as|very)\s+)?long(?:er)?\b|\bas long as\b/g, ' ')
   if (!ft && /\blong(?:er)?\b|big day|full.?day|all.?day/.test(t2)) { minClimbFt = 1500; understood.push('a long day') }
 
   const wants: AskRequest['wants'] = []
@@ -385,7 +385,7 @@ export async function planTours(r: AskRequest, alpha0: number, defaultClimb: num
         score -= laps * 3
       }
       const totalH = baseH + (lap ? laps * lap.hours : 0)
-      if (r.targetHours && totalH > r.targetHours * 1.6) { score -= (totalH - r.targetHours) * 10; notes.push(`Longer than you asked for (about ${totalH.toFixed(1)} h).`) }
+      if (r.targetHours && totalH > Math.max(r.targetHours * 1.6, r.maxHours ?? 0)) { score -= (totalH - r.targetHours) * 10; notes.push(`Longer than you asked for (about ${totalH.toFixed(1)} h).`) }
       const over = overMax(totalH, r)
       if (over) { score -= over.penalty; if (!notes.some((n) => n.includes(' h).'))) notes.push(over.note) }
       const descents = descentsOf(S, { reverse: true })
@@ -466,7 +466,7 @@ async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: n
     if (avyM > 0) { score -= 60 + avyM / 5; notes.push(`${Math.round(avyM * FT)} ft in avalanche terrain.`) }
     if (unknownM > 0) { score -= 60 + unknownM / 5; notes.push(`Avalanche data didn’t load for ${Math.round(unknownM * FT)} ft.`) }
     if (runM > 0) { score -= 20 + runM / 15; notes.push(`${Math.round(runM * FT)} ft passes below avalanche terrain (runout).`) }
-    if (r.targetHours && totalH > r.targetHours * 1.6) score -= (totalH - r.targetHours) * 10
+    if (r.targetHours && totalH > Math.max(r.targetHours * 1.6, r.maxHours ?? 0)) score -= (totalH - r.targetHours) * 10
     const over = overMax(totalH, r)
     if (over) { score -= over.penalty; notes.push(over.note) }
     let align: Alignment | undefined
