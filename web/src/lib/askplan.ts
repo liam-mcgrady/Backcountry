@@ -108,8 +108,10 @@ const EXPERT = String.raw`(?:experts?|advanced)`
 /** "avoid", "nothing", "not too" … then the word, within the same few words; also the rest of a list ("steep slopes or couloirs"). */
 const negated = (word: string) => new RegExp(
   String.raw`\b(?:avoid\w*|no|not|nothing|never|without|less|away from|(?:stay|staying|keep|keeping) off|(?:do|does|is|are|was|were|wo|ca|should)n['’]?t)\b(?:(?!\bbut\b)[^.,;!?]){0,25}?\b${word}\b(?:(?:\s+\w+){0,2}?\s*(?:,|\bor\b|\band\b|&)\s*(?:\w+\s+){0,2}?${word}\b)*`, 'g')
+/** The other way round: "steep terrain is not wanted", "steep isn't for us". */
+const UNWANTED = new RegExp(String.raw`\b${STEEP}(?:\s+\w+)?\s+(?:(?:is|are)\s+not|(?:is|are)n['’]?t|not)\s+(?:wanted|okay|ok|for (?:me|us)|our thing|my thing)\b`)
 /** The request says to keep off steep ground ("avoid steep slopes", "nothing too steep"). */
-export const avoidsSteep = (text: string) => negated(STEEP).test(text.toLowerCase())
+export const avoidsSteep = (text: string) => negated(STEEP).test(text.toLowerCase()) || UNWANTED.test(text.toLowerCase())
 
 /** Read a plain-language request: level, area, length, what you'd like to see, which day. */
 export function parseRequest(text: string, now = new Date()): AskRequest {
