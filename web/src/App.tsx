@@ -213,6 +213,7 @@ export default function App() {
     if (!fieldOn || recording) return
     void keepAwake(false)
     coneRef.current?.setFollow(false)
+    mapRef.current?.setPitch(0) // at once: opening the saved tour moves the map next
     setFieldOn(false)
   }, [fieldOn, recording]) // eslint-disable-line react-hooks/exhaustive-deps
   const [online, setOnline] = useState(navigator.onLine)
