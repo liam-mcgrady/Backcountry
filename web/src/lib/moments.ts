@@ -23,6 +23,18 @@ export async function listMoments(tourId: string) {
 }
 export const saveMoment = (m: Moment) => dbPut('moments', m)
 export const deleteMoment = (id: string) => dbDelete('moments', id)
+/** Deletes a tour with its moments: nothing else shows them, and videos take a lot of room. */
+export async function deleteTour(tourId: string) {
+  // Moments first, so none are left without a tour. If anything fails, put back what was already deleted.
+  const gone: Moment[] = []
+  try {
+    for (const m of await listMoments(tourId)) { await deleteMoment(m.id); gone.push(m) }
+    await dbDelete('tours', tourId)
+  } catch (e) {
+    for (const m of gone) await saveMoment(m).catch(() => {})
+    throw e
+  }
+}
 
 export function toMedia(f: File): MomentMedia {
   return { id: uid(), kind: f.type.startsWith('video') ? 'video' : 'photo', type: f.type, name: f.name, blob: f }
