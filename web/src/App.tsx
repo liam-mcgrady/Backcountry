@@ -62,6 +62,9 @@ import { DANGER_LAYERS, DANGER_MAX_ZOOM, addDangerLayer, setDangerData } from '.
 import { dangerHTML, getZones, refreshZones, subscribeZones } from './lib/dangerZones'
 import { RATING_COLORS, RATING_NAMES } from './lib/avyforecast'
 import { loadStations, stationHTML, stationSnow } from './lib/snow'
+import { landAt, landHTML } from './lib/land'
+import { addLandLayer } from './lib/landLayer'
+import { LandLegend } from './components/LandCard'
 import { SNOW_LAYERS, addSnowLayer, refreshSnow } from './lib/snowLayer'
 import { MAX_TILES, ZONES, clearOffline, countTiles, planDownload, runDownload, storageEstimate, type BBox } from './lib/offline'
 
@@ -193,6 +196,7 @@ export default function App() {
     unlockAudio()
     void cone?.enable()
     setExposureOn(true)
+    setLandOn(false)
     setSlopeOn(false) // one clear overlay in the field: avalanche terrain and runouts
     setPanel('none')
     if (!getRecording()) startRecording()
@@ -221,6 +225,8 @@ export default function App() {
   panelRef.current = (p: Panel) => setPanel(p)
   const [avOn, setAvOn] = useState(true)
   const [dangerOn, setDangerOn] = useState(true)
+  const [landOn, setLandOn] = useState(false)
+  const exposureBeforeLand = useRef(true)
   const [snowOn, setSnowOn] = useState(() => localStorage.getItem('backcountry.snowOn') === '1')
   const [wideView, setWideView] = useState(false)
   const [popupOpen, setPopupOpen] = useState(false)
@@ -251,6 +257,7 @@ export default function App() {
       addMyTracksLayer(map)
       addLiveLayer(map)
       addRouteLayer(map)
+      addLandLayer(map)
       addSnowLayer(map)
       addNotesLayer(map)
       setMapReady(true)
@@ -345,6 +352,13 @@ export default function App() {
         .filter((f) => { const k = `${f.properties.kind}${f.properties.name}`; if (seen.has(k)) return false; seen.add(k); return true })
         .slice(0, 3).map((f) => resortFeatureHTML(f.properties)).join('')
       const danger = dangerHTML(getZones(), [lng, lat])
+      // Who manages the land can take longer than the terrain, so it fills in when it's ready.
+      let land = 'Checking who manages this land…'
+      void landAt(lng, lat).then(landHTML).catch(() => landHTML({ at: 255, near: [] })).then((html) => {
+        land = html
+        const el = tap === tapN ? popup.getElement()?.querySelector('[data-land]') : null
+        if (el) el.innerHTML = html
+      })
       popup.setLngLat(e.lngLat).setHTML(`<div class="pt">${danger}Reading terrain…</div>`).addTo(map)
       try {
         const [p, cls] = await Promise.all([queryPoint(lng, lat), exposureAt(runoutRef.current, lng, lat, map.getZoom() >= 14).catch(() => EXPOSURE_UNKNOWN as ExposureClass)])
@@ -353,6 +367,7 @@ export default function App() {
           `<div class="pt">${danger}${resortHTML}<b>${Math.round(p.elevationM * M_TO_FT).toLocaleString()} ft</b>
            <div>Slope <b>${p.slope.toFixed(0)}°</b> · Aspect <b>${aspectName(p.aspect)}</b> (${p.aspect.toFixed(0)}°)</div>
            <div>${exposureText(cls)}</div>
+           <div data-land>${land}</div>
            ${avRef.current?.records.length ? nearbyHTML(nearby(avRef.current.records, lat, lng, NEARBY_MI * 1609.34), NEARBY_MI) : ''}
            <div class="muted">${lat.toFixed(5)}, ${lng.toFixed(5)}</div>
            <div class="popup-acts"><button class="popup-act" data-route="${lng},${lat}">Plan a route from here</button>
@@ -384,6 +399,7 @@ export default function App() {
       for (const b of BASEMAPS) map.setLayoutProperty(b.id, 'visibility', b.id === basemap ? 'visible' : 'none')
       for (const id of NATURAL_LAYERS) map.setLayoutProperty(id, 'visibility', basemap === NATURAL.id || (id === 'peaks' && basemap === 'usgs-imagery') ? 'visible' : 'none')
       for (const id of WINTER_LAYERS) map.setLayoutProperty(id, 'visibility', basemap === 'usgs-imagery' ? 'visible' : 'none')
+      map.setLayoutProperty('land', 'visibility', landOn ? 'visible' : 'none')
       map.setLayoutProperty('slope', 'visibility', slopeOn ? 'visible' : 'none')
       map.setPaintProperty('slope', 'raster-opacity', slopeOpacity)
       map.setLayoutProperty('aspect', 'visibility', aspectOn ? 'visible' : 'none')
@@ -401,7 +417,7 @@ export default function App() {
       if (ms && ms.tiles?.[0] !== mt[0]) ms.setTiles(mt)
       map.setTerrain(terrain3d ? { source: 'dem-terrain', exaggeration } : null)
     }
-  }, [mapReady, avOn, avData, basemap, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, resortsOn, terrain3d, exaggeration, filterOn, filter])
+  }, [mapReady, avOn, avData, basemap, landOn, slopeOn, slopeOpacity, aspectOn, exposureOn, runout, hillshadeOn, resortsOn, terrain3d, exaggeration, filterOn, filter])
 
   // Avalanche danger by zone: check for new ratings while the app is open, and redraw so expired ones drop off.
   useEffect(() => {
@@ -523,7 +539,7 @@ export default function App() {
           <button className={basemap === 'usgs-imagery' ? 'on' : ''} onClick={() => setBasemap(basemap === 'usgs-imagery' ? 'usgs-topo' : 'usgs-imagery')}>Satellite</button>
         </div>
       )}
-      {filterOn ? <div className="legend"><div><i style={{ background: 'rgb(0,214,255)' }} />Matches your filter</div></div> : wideView && dangerOn && zones ? <DangerLegend /> : exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
+      {filterOn ? <div className="legend"><div><i style={{ background: 'rgb(0,214,255)' }} />Matches your filter</div></div> : landOn ? <LandLegend /> : wideView && dangerOn && zones ? <DangerLegend /> : exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
 
       <nav className="nav">
         <div className="nav-brand"><Mountain size={24} strokeWidth={2.4} /><span>Backcountry</span></div>
@@ -556,7 +572,7 @@ export default function App() {
           <label>
             <input type="checkbox" checked={exposureOn} onChange={(e) => {
               setExposureOn(e.target.checked)
-              if (e.target.checked) setSlopeOn(false)
+              if (e.target.checked) { setSlopeOn(false); setLandOn(false) }
               const m = mapRef.current
               if (e.target.checked && m && m.getZoom() < EXPOSURE_MIN_ZOOM) m.easeTo({ zoom: EXPOSURE_MIN_ZOOM })
             }} />
@@ -582,13 +598,19 @@ export default function App() {
           <label><input type="checkbox" checked={precipOn} onChange={(e) => setPrecipOn(e.target.checked)} /> Radar &amp; forecast precipitation</label>
           <label><input type="checkbox" checked={dangerOn} onChange={(e) => setDangerOn(e.target.checked)} /> Avalanche danger by forecast zone (zoom out to see it)</label>
           {dangerOn && <p className="muted small">{zones ? `Official ratings from avalanche.org, checked ${new Date(zones.at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Tap a zone for its rating and full forecast.` : zones === null ? 'Danger ratings didn’t load. They need signal the first time.' : 'Loading danger ratings…'}</p>}
+          <label><input type="checkbox" checked={landOn} onChange={(e) => {
+            const on = e.target.checked
+            setLandOn(on)
+            if (on) { exposureBeforeLand.current = exposureOn; setExposureOn(false); setSlopeOn(false) } else if (exposureBeforeLand.current) setExposureOn(true)
+          }} /> Public and private land</label>
+          {landOn && <p className="muted small">Avalanche terrain is hidden while this is on. Stripes mean private, or that the map doesn’t say who owns it. From the BLM. Boundaries can be off.</p>}
           <label><input type="checkbox" checked={snowOn} onChange={(e) => setSnowOn(e.target.checked)} /> Snow stations: depth and 24-hour change</label>
           {snowOn && <p className="muted small">Tap a station for the last 7 days. Gray stations have no current reading, or haven’t loaded: zoom in.</p>}
           <label><input type="checkbox" checked={avOn} onChange={(e) => setAvOn(e.target.checked)} /> Avalanche history</label>
           {avOn && <AvalancheStatus data={avData} />}
           <label><input type="checkbox" checked={filterOn} onChange={(e) => { setFilterOn(e.target.checked); if (e.target.checked) setSlopeOn(false) }} /> Terrain filter (match the forecast)</label>
           {filterOn && <TerrainFilterControls value={filter} onChange={setFilter} />}
-          <label><input type="checkbox" checked={slopeOn} onChange={(e) => setSlopeOn(e.target.checked)} /> Slope angle</label>
+          <label><input type="checkbox" checked={slopeOn} onChange={(e) => { setSlopeOn(e.target.checked); if (e.target.checked) setLandOn(false) }} /> Slope angle</label>
           {slopeOn && (
             <input type="range" min={0.2} max={0.9} step={0.05} value={slopeOpacity}
               onChange={(e) => setSlopeOpacity(Number(e.target.value))} aria-label="Slope opacity" />

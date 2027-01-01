@@ -486,3 +486,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .od-status.ok { background: #dcfce7; color: #14532d; }
 .od-status.bad { background: #fee2e2; color: #7f1d1d; }
 .od-status button { display: block; margin-top: 8px; }
+
+/* Land ownership */
+.land-stripes { background: repeating-linear-gradient(135deg, #a21caf 0 3px, #f5d0fe 3px 7px) !important; }
+.land-priv { background: #fae8ff; color: #581c87; }
+.land-totals { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
+.land-totals i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }

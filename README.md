@@ -56,6 +56,8 @@ See [PLAN.md](PLAN.md) for the roadmap and design notes.
   planned route, with what to do for skiing, fishing, riding, hiking or camping. Says what it couldn't check.
 - **Avalanche danger for every US zone**: official avalanche.org ratings on the map (zoom out), in the tap card and
   against planned routes. Expired ratings are dropped; the last ones are kept for no signal.
+- **Public and private land**: who manages the land on the map, at a tapped spot and along a planned route, from the BLM's
+  national map. It can't tell private land from land with no recorded owner, so both show as "private or unknown".
 - **Snow stations**: depth, 24-hour, 3-day and 7-day change and water content at about 900 USDA SNOTEL stations, on the map
   and in Weather. The station list comes from `scripts/fetch-snotel.py`.
 - **Avalanche history** layer (date, outcome, trigger, size, terrain, weak layer, conditions).
