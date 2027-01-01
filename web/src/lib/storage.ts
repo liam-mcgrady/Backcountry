@@ -1,6 +1,6 @@
 // The browser can refuse storage: site data blocked, or full. Loaded before the rest of the app, so
-// that SOS, the map and the rescue guide still open. Nothing important is swallowed here: trips,
-// contacts and recordings still fail out loud when storage is full.
+// that SOS, the map and the rescue guide still open. Only preferences are swallowed here: saving
+// trips, contacts and recordings still throws when storage is full.
 
 function memory(): Storage {
   const m = new Map<string, string>()
