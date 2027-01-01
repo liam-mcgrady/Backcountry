@@ -125,7 +125,9 @@ the home screen, and can cache maps offline. A native app can come later if need
 - [x] Phase 2: route drawing (draw/drag/undo, stats, slope-shaded profile, Munter time from your
       own pace, exposure along the route, aspects, last-light start time, GPX in/out)
 - [~] Phase 3: conditions (done: radar + HRRR forecast precipitation, NWS forecast with snow
-      totals, alerts and daylight; to do: SNOTEL, SNODAS, UAC danger)
+      totals, alerts and daylight, weather hazards by activity, SNOTEL snow stations, and the official
+      avalanche danger for every US zone; to do: a SNODAS snow-depth layer, and UAC's problems and danger
+      rose by themselves instead of pasted)
 - [x] Phase 4: smart planner v1 (A* skin track that avoids avalanche terrain / runouts, or fastest)
 - [x] Phase 5: field polish (live GPS recording, 3D mode + fly-through, terrain filter, redesign
       with iPad/laptop layout, first-launch welcome, new icon)
@@ -246,7 +248,8 @@ triggers + a small database) that sends email, and SMS if you're OK paying a few
 ### Decisions (Dec 21, 2026)
 
 - **Safety v1 runs with no server.** The overdue alarm is a calendar event on the contact's
-  phone. A server for automatic alerts and live location can come later.
+  phone. Since Dec 30 an optional script in your own Google account also emails contacts
+  automatically (`overdue-alert/`). Live location can come later.
 - **Devices:** iPhone 14+ (satellite SOS, Find My via satellite, Messages via satellite),
   Garmin Venu X1 (no built-in satellite or LTE; incident detection and LiveTrack go through the
   phone, so they only work with signal), avalanche beacon.
