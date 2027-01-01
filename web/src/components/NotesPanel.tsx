@@ -6,7 +6,8 @@ import {
 } from '../lib/notes'
 import { ASPECTS } from '../lib/terrain'
 import { shareText } from '../lib/trip'
-import { saveFailedText } from '../lib/db'
+import { dbDelete, saveFailedText } from '../lib/db'
+import { dropDraft, keepDraft, noteDrafts, unsaved } from '../lib/noteDrafts'
 
 function PhotoThumb({ id }: { id: string }) {
   const [url, setUrl] = useState<string | null>(null)
@@ -30,14 +31,31 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
   /** Start a new waypoint at a tapped map point. */
   newAt?: { lng: number; lat: number; n: number } | null
 }) {
-  const [edit, setEdit] = useState<FieldNote | null>(() => notes.find((n) => n.id === openId) ?? null)
+  const saved = (id: string) => notes.find((x) => x.id === id)
+  /** A note as it was left: with its unsaved changes, if there are any. */
+  const asLeft = (id: string | null) => noteDrafts().find((x) => x.id === id) ?? notes.find((x) => x.id === id) ?? null
+  const [edit, setEdit] = useState<FieldNote | null>(() => asLeft(openId))
+  // Kept as it's written, so nothing typed is lost by going to another screen or closing the app.
+  useEffect(() => {
+    if (!edit) return
+    if (unsaved(edit, saved(edit.id))) keepDraft(edit)
+    else dropDraft(edit.id)
+  }, [edit]) // eslint-disable-line react-hooks/exhaustive-deps
+  const throwAway = async (n: FieldNote) => {
+    if (!confirm(saved(n.id) ? 'Throw away the changes you haven’t saved?' : 'Throw away this unsaved note?')) return
+    dropDraft(n.id)
+    setEdit(null)
+    setMsg('')
+    const keep = saved(n.id)?.photoIds ?? []
+    await Promise.all(n.photoIds.filter((id) => !keep.includes(id)).map((id) => dbDelete('photos', id).catch(() => {})))
+  }
   const [gpsMsg, setGpsMsg] = useState('')
   const [msg, setMsg] = useState('')
   useEffect(() => { setMsg('') }, [edit?.id])
   const photoRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    const n = notes.find((x) => x.id === openId)
+    const n = asLeft(openId)
     if (n) setEdit(n)
   }, [openId]) // eslint-disable-line react-hooks/exhaustive-deps -- saving changes `notes`, and must not reopen the note
 
@@ -68,12 +86,14 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
 
   const persist = async (n: FieldNote) => {
     await saveNote(n)
+    dropDraft(n.id)
     onChange([n, ...notes.filter((x) => x.id !== n.id)].sort((a, b) => b.createdAt - a.createdAt))
   }
 
   if (edit) {
     const set = <K extends keyof FieldNote>(k: K, v: FieldNote[K]) => setEdit({ ...edit, [k]: v })
     const isSaved = notes.some((x) => x.id === edit.id)
+    const dirty = unsaved(edit, saved(edit.id))
     return (
       <Sheet title={isSaved ? 'Field note' : edit.locationSource === 'map' && edit.kind !== 'general' ? 'New waypoint' : 'New field note'} onClose={() => { setEdit(null); onClose() }}>
         <button className="link" onClick={() => setEdit(null)}>← All notes</button>
@@ -197,10 +217,12 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
             if (r === 'copied') setMsg('Note copied: paste it into a message.')
             if (r === 'failed') setMsg('Couldn’t share or copy the note.')
           }}>Share as text</button>
+          {dirty && <button onClick={() => void throwAway(edit)}>{isSaved ? 'Throw away changes' : 'Throw away'}</button>}
           {isSaved && (
             <button className="danger" onClick={async () => {
               if (!confirm('Delete this note?')) return
               await deleteNote(edit)
+              dropDraft(edit.id)
               onChange(notes.filter((x) => x.id !== edit.id))
               setEdit(null)
             }}>Delete</button>
@@ -210,12 +232,22 @@ export function NotesPanel({ notes, onChange, onClose, getMapCenter, onFocus, op
     )
   }
 
+  const drafts = noteDrafts()
+  const listed = notes.filter((n) => !drafts.some((d) => d.id === n.id))
   return (
     <Sheet title="Notes & waypoints" onClose={onClose}>
       <div className="stack"><button className="primary" onClick={startNew}>+ New note here</button></div>
       <p className="muted">Saved on your phone and work with no signal. Log red flags, slides you see, pit results and weather. Writing observations down is how you build judgment. To drop a waypoint (trailhead, objective, transition, hazard), tap the map and choose <b>Save waypoint</b>.</p>
-      {notes.length === 0 && <p className="muted">No notes yet.</p>}
-      {notes.map((n) => (
+      {drafts.length > 0 && <h3>Not saved yet</h3>}
+      {drafts.map((n) => (
+        <button key={n.id} className="tour-item" onClick={() => { setEdit(n); onFocus(n) }}>
+          <b><i className="dot" style={{ background: NOTE_KINDS[n.kind].color }} />{n.title || n.text.slice(0, 40) || NOTE_KINDS[n.kind].label}</b>
+          <span className="warn-text">{saved(n.id) ? 'Changes not saved: tap to finish' : 'Not saved: tap to finish'}</span>
+        </button>
+      ))}
+      {drafts.length > 0 && listed.length > 0 && <h3>Saved</h3>}
+      {notes.length === 0 && !drafts.length && <p className="muted">No notes yet.</p>}
+      {listed.map((n) => (
         <button key={n.id} className="tour-item" onClick={() => { setEdit(n); onFocus(n) }}>
           <b><i className="dot" style={{ background: NOTE_KINDS[n.kind].color }} />{n.title || NOTE_KINDS[n.kind].label}</b>
           <span className="muted">
