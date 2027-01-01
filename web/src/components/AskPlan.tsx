@@ -12,6 +12,8 @@ import { clockTime } from '../lib/sun'
 const FT = 3.28084, MI = 1609.34
 type Filters = { day: '' | '0' | '1'; area: '' | Area; from: string; start: string; end: string; level: '' | Level }
 const NO_FILTERS: Filters = { day: '', area: '', from: '', start: '', end: '', level: '' }
+/** Longest wait for the avalanche forecast before planning without it. */
+const FORECAST_WAIT_MS = 10_000
 const toMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
 const fmt12 = (hhmm: string) => new Date(2000, 0, 1, ...hhmm.split(':').map(Number) as [number, number]).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
@@ -116,7 +118,11 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
   const [fc, setFc] = useState<AvyForecast | null | undefined>(undefined)
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [showFilters, setShowFilters] = useState(false)
-  useEffect(() => { loadForecast().then(setFc).catch(() => setFc(null)) }, [])
+  const fcLoad = useRef<Promise<AvyForecast | null> | null>(null)
+  useEffect(() => { fcLoad.current = loadForecast().catch(() => null); void fcLoad.current.then(setFc) }, [])
+  // The forecast these plans were checked against (null: none), to say so when that isn't the one shown.
+  const [planFc, setPlanFc] = useState<AvyForecast | null>(null)
+  const lastQ = useRef('')
   const setF = (k: keyof Filters, v: string) => setFilters((f) => ({ ...f, [k]: v }))
 
   const show = async (c: Candidate, day: 0 | 1) => {
@@ -133,7 +139,15 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
     if (!q.trim() && !active && !fc) return
     const r = applyFilters(parseRequest(q.trim() || 'safest fun tour today'), filters)
     if (!/tomorrow|tmr/i.test(q) && !filters.day && r.day) { r.day = 0; r.understood = r.understood.map((u) => (u === 'tomorrow' ? 'today' : u)) }
-    const useFc = r.day === 0 ? fc ?? null : null
+    // Still loading: wait a little, so the plan is checked against it. With a bad signal, go on and say it isn't.
+    let now = fc ?? null
+    if (fc === undefined && r.day === 0) {
+      setStatus('Loading today’s avalanche forecast…')
+      now = await Promise.race([fcLoad.current, new Promise<null>((done) => setTimeout(() => done(null), FORECAST_WAIT_MS))]) ?? null
+    }
+    const useFc = r.day === 0 ? now : null
+    lastQ.current = q
+    setPlanFc(useFc)
     if (useFc) { r.fun = r.fun || /fun|steep/i.test(q) || !q.trim(); r.understood.push(`today’s forecast: ${RATING_NAMES[useFc.overall]}`) }
     reqRef.current = r
     briefN.current++ // drop a briefing still loading for the last request
@@ -250,6 +264,15 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
           {c.tour.caution && <p className="small"><AlertTriangle size={13} /> {c.tour.caution}</p>}
           <p className="small muted">Start: {c.tour.trailheadName}</p>
 
+          {req?.day === 0 && (fc ?? null) !== planFc && (
+            <div className="flag warn small">
+              <AlertTriangle size={14} /> {planFc ? 'The avalanche forecast changed after this plan was made.' : 'The avalanche forecast loaded after this plan was made, so the plan isn’t checked against it.'}{' '}
+              <button className="link small" disabled={!!status} onClick={() => ask(lastQ.current)}>Plan again</button>
+            </div>
+          )}
+          {req?.day === 0 && !fc && !planFc && (
+            <p className="flag warn small"><AlertTriangle size={14} /> Not checked against today’s avalanche forecast: it didn’t load. Read it before you go.</p>
+          )}
           {c.align && (
             <div className="fc-align">
               <b className="small">Avalanche forecast check {c.align.ok ? '✓' : '⚠'}</b>
