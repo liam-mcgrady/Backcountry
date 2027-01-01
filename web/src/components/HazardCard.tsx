@@ -10,7 +10,11 @@ const savedSport = (): SportId => {
 }
 
 /** Weather hazards at one spot, or at several along a route, for an activity and a day. */
-export function HazardCard({ points, route }: { points: LatLng[]; route?: boolean }) {
+export function HazardCard({ points, route, refresh }: {
+  points: LatLng[]; route?: boolean
+  /** Checks again whenever this changes, even for the same spots. */
+  refresh?: string
+}) {
   const [sport, setSport] = useState(savedSport)
   const [day, setDay] = useState(0)
   const [got, setGot] = useState<{ key: string; wx: (PointWeather | null)[]; at: number } | null>(null)
@@ -21,7 +25,7 @@ export function HazardCard({ points, route }: { points: LatLng[]; route?: boolea
     let on = true
     Promise.all(points.map(pointWeather)).then((wx) => { if (on) setGot({ key, wx, at: Date.now() }) }).catch(() => {})
     return () => { on = false }
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, refresh]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const wx = got?.key === key ? got.wx : null
   const tz = wx?.find((w) => w)?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone

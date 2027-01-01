@@ -72,7 +72,7 @@ export function WeatherPanel({ onClose, getMapCenter, precipOn, onTogglePrecip }
             <br />Loaded {ago(fc.fetched)}{stale ? ' (old: refresh when you have signal)' : ''}
           </p>
 
-          <HazardCard points={[{ lat: fc.lat, lng: fc.lng }]} />
+          <HazardCard points={[{ lat: fc.lat, lng: fc.lng }]} refresh={fc.fetched} />
 
           {(() => {
             const today = daylight(fc.lat, fc.lng)
@@ -101,7 +101,7 @@ export function WeatherPanel({ onClose, getMapCenter, precipOn, onTogglePrecip }
             ))}
           </div>
 
-          <SnowCard lat={fc.lat} lng={fc.lng} />
+          <SnowCard lat={fc.lat} lng={fc.lng} refresh={fc.fetched} />
 
           <h3>Periods</h3>
           <div className="wx-periods">

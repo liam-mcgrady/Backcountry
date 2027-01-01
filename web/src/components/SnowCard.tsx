@@ -5,7 +5,7 @@ type Row = { s: Station; mi: number; x: StationSnow | null }
 const MAX_MI = 30
 
 /** Snow on the ground at the closest stations. */
-export function SnowCard({ lat, lng }: { lat: number; lng: number }) {
+export function SnowCard({ lat, lng, refresh }: { lat: number; lng: number; refresh?: string }) {
   const key = `${lat.toFixed(2)},${lng.toFixed(2)}`
   const [got, setGot] = useState<{ key: string; rows: Row[] | null; now: number } | null>(null)
   useEffect(() => {
@@ -15,7 +15,7 @@ export function SnowCard({ lat, lng }: { lat: number; lng: number }) {
       .then((rows) => { if (on) setGot({ key, rows, now: Date.now() }) })
       .catch(() => { if (on) setGot({ key, rows: null, now: Date.now() }) })
     return () => { on = false }
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, refresh]) // eslint-disable-line react-hooks/exhaustive-deps
   const cur = got?.key === key ? got : null
   if (cur?.rows?.length === 0) return null // none nearby, such as in the eastern US
   return (
