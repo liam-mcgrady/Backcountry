@@ -7,6 +7,7 @@
 import * as maplibregl from 'maplibre-gl'
 import type { GeolocateControl, Map as MlMap } from 'maplibre-gl'
 import { magvar } from 'magvar'
+import { remember } from './storage'
 
 // Phone compasses report MAGNETIC north; the map is drawn to TRUE north. In the Wasatch
 // magnetic north is ~10.5° east, so uncorrected headings point ~10° too far left.
@@ -21,7 +22,7 @@ const OFFSET_KEY = 'backcountry.compassOffset.v1'
 export const getCompassOffset = () => Number(localStorage.getItem(OFFSET_KEY)) || 0
 export function setCompassOffset(deg: number) {
   const v = Math.max(-45, Math.min(45, Math.round(deg)))
-  if (v) localStorage.setItem(OFFSET_KEY, String(v)); else localStorage.removeItem(OFFSET_KEY)
+  if (v) remember(OFFSET_KEY, String(v)); else localStorage.removeItem(OFFSET_KEY)
   return v
 }
 const toTrue = (magnetic: number) => (magnetic + declination + getCompassOffset() + 720) % 360
