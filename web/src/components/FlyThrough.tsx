@@ -62,6 +62,9 @@ const fmtDur = (s: number) => { const m = Math.round(s / 60); return m >= 60 ? `
  * Fly the camera along a route or tour over 3D terrain, like watching it from a helicopter
  * following you. Drag the map to look around (it pauses); press play to carry on.
  */
+/** A slope read farther back than this isn't the slope here: show none until the new one loads. */
+const SLOPE_HERE_M = 50
+
 export function FlyThrough({ map, samples, name, onClose, ensure3d, times: givenTimes, startAt, tourId }: {
   /** A recorded tour: enables moments (notes, photos, videos) along the recap. */
   tourId?: string
@@ -92,7 +95,7 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
   const [editing, setEditing] = useState<Moment | null>(null)
   const [placing, setPlacing] = useState('')
   useEffect(() => { if (tourId) listMoments(tourId).then(setMoments).catch(() => {}) }, [tourId])
-  const [here, setHere] = useState<{ slope: number; aspect: number } | null>(null)
+  const [here, setHere] = useState<{ slope: number; aspect: number; d: number } | null>(null)
   const dRef = useRef(0)
   const bearingRef = useRef<number | null>(null)
   const total = samples.at(-1)?.d ?? 0
@@ -163,7 +166,7 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
   useEffect(() => {
     let alive = true
     const t = setTimeout(() => {
-      queryPoint(cur.lng, cur.lat).then((q) => alive && setHere({ slope: q.slope, aspect: q.aspect })).catch(() => alive && setHere(null)) // never this spot with another's slope
+      queryPoint(cur.lng, cur.lat).then((q) => alive && setHere({ slope: q.slope, aspect: q.aspect, d })).catch(() => alive && setHere(null))
     }, 150)
     return () => { alive = false; clearTimeout(t) }
   }, [Math.round(d / 25)]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -258,7 +261,7 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
       <div className="fly-read">
         <div><b>{(d / MI).toFixed(2)}</b><span>of {(total / MI).toFixed(1)} mi</span></div>
         <div><b>{s?.ele != null ? Math.round(s.ele * FT).toLocaleString() + '′' : '–'}</b><span>elevation</span></div>
-        <div><b>{here ? `${here.slope.toFixed(0)}° ${aspectName(here.aspect)}` : '–'}</b><span>slope here</span></div>
+        <div><b>{here && Math.abs(here.d - d) < SLOPE_HERE_M ? `${here.slope.toFixed(0)}° ${aspectName(here.aspect)}` : '–'}</b><span>slope here</span></div>
       </div>
       <div className="fly-clock">
         <b>{startAt ? new Date(startAt.getTime() + t * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : fmtDur(t)}</b>
