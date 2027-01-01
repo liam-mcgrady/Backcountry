@@ -163,7 +163,7 @@ export function FlyThrough({ map, samples, name, onClose, ensure3d, times: given
   useEffect(() => {
     let alive = true
     const t = setTimeout(() => {
-      queryPoint(cur.lng, cur.lat).then((q) => alive && setHere({ slope: q.slope, aspect: q.aspect })).catch(() => {})
+      queryPoint(cur.lng, cur.lat).then((q) => alive && setHere({ slope: q.slope, aspect: q.aspect })).catch(() => alive && setHere(null)) // never this spot with another's slope
     }, 150)
     return () => { alive = false; clearTimeout(t) }
   }, [Math.round(d / 25)]) // eslint-disable-line react-hooks/exhaustive-deps
