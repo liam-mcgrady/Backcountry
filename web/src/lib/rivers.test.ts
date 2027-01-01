@@ -25,6 +25,11 @@ describe('river gauges', () => {
     expect(risingFast(week((h) => (h < 2 ? 4 : 2)))).toBeNull(); expect(risingFast(week(() => 100))).toBeNull()
     expect(change(week((h) => (h < 24 ? 90 : 100)), 72)).toBe(-10); expect(change([{ t: NOW, v: 5 }], 3)).toBeNull()
   })
+  it('does not show a reading dated in the future as current', () => {
+    const at = (min: number) => gaugeHTML(gauge(200, { flow: { v: 200, t: NOW + min * 60_000, series: 's' }, tempC: { v: 21, t: NOW + min * 60_000, series: 't' } }), null, NOW)
+    expect(at(60)).toContain('No current flow. Last report marked with a future time.'); expect(at(60)).not.toContain('°F')
+    expect(at(5)).toContain('200 <span>')
+  })
   it('warns on a fast rise and says when it could not check', () => {
     expect(gaugeHTML(gauge(200), detail(week((h) => (h < 2 ? 200 : 100))), NOW)).toContain('Rising fast: up 100% in 3 hours.')
     expect(gaugeHTML(gauge(200), null, NOW)).toContain('a fast rise wouldn’t show here')

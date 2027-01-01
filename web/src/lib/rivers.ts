@@ -11,6 +11,10 @@ const MIN = 60_000, HOUR = 60 * MIN
 /** A reading older than this isn't shown as current. */
 export const STALE_MS = 6 * HOUR
 const FRESH_MS = 30 * MIN
+/** Allows for a phone clock that runs a little slow. Later than this, the time is wrong and so can't be trusted. */
+const AHEAD_MS = 30 * MIN
+/** Whether a reading from `t` can be shown as current. */
+const isCurrent = (t: number, now: number) => now - t <= STALE_MS && t - now <= AHEAD_MS
 
 export type Value = { v: number | null; t: number; series: string; why?: string }
 export type Gauge = { id: string; lat: number; lng: number; flow?: Value; height?: Value; tempC?: Value; normal?: Normal }
@@ -75,7 +79,7 @@ export function levelOf(cfs: number, n: Normal | undefined): Level | null {
   return cfs < p10 ? 'much-low' : cfs < p25 ? 'low' : cfs <= p75 ? 'normal' : cfs <= p90 ? 'high' : 'much-high'
 }
 
-const current = (v: Value | undefined, now: number) => (v && v.v != null && now - v.t <= STALE_MS ? v.v : null)
+const current = (v: Value | undefined, now: number) => (v && v.v != null && isCurrent(v.t, now) ? v.v : null)
 export const flowNow = (g: Gauge, now = Date.now()) => current(g.flow, now)
 export const tempF = (g: Gauge, now = Date.now()) => { const c = current(g.tempC, now); return c == null ? null : Math.round(c * 1.8 + 32) }
 
@@ -171,7 +175,7 @@ export function riverName(s: string) {
     .replace(/, ([A-Za-z]{2})\.?$/, (_, st: string) => `, ${st.toUpperCase()}`)
 }
 export const cfsWords = (v: number) => `${v >= 100 ? Math.round(v).toLocaleString() : v >= 10 ? Math.round(v) : +v.toFixed(1)}`
-const ago = (t: number, now: number) => { const m = Math.round((now - t) / MIN); return m < 2 ? 'just now' : m < 90 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago` }
+const ago = (t: number, now: number) => { const m = Math.round((now - t) / MIN); return m < -30 ? 'marked with a future time' : m < 2 ? 'just now' : m < 90 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago` }
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** Percent change from `hours` before the newest reading, or null without a reading close to that time. */
@@ -207,7 +211,7 @@ export function gaugeHTML(g: Gauge, detail: GaugeDetail | null | undefined, now 
   const flow = flowNow(g, now), f = tempF(g, now), height = current(g.height, now)
   const level = flow == null ? null : levelOf(flow, g.normal)
   const s = detail?.flow ?? []
-  const fresh = s.length > 0 && now - s[s.length - 1].t <= STALE_MS
+  const fresh = s.length > 0 && isCurrent(s[s.length - 1].t, now)
   const up = fresh ? risingFast(s) : null
   const why = WHY.find(([r]) => r.test(g.flow?.why ?? ''))?.[1]
   const med = g.normal && g.normal.years >= MIN_YEARS ? g.normal.cfs[g.normal.pct.indexOf(50)] : undefined
