@@ -164,9 +164,9 @@ export function AskPlan({ map, alpha, climbRate, descentRate, fit, onUse, initia
 
   const ran = useRef(false)
   useEffect(() => {
-    // Wait for today's forecast to load so the plan is checked against it.
-    if (initial && fc !== undefined && !ran.current) { ran.current = true; ask(initial) }
-  }, [initial, fc]) // eslint-disable-line react-hooks/exhaustive-deps
+    // ask() waits for today's forecast, but not forever.
+    if (initial && !ran.current) { ran.current = true; ask(initial) }
+  }, [initial]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const c = results?.[pick]
   const a = c?.analysis
