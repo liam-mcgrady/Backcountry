@@ -20,5 +20,7 @@ it('keeps afternoons and evenings', () => {
   expect(times('start at 5pm, done by 8')).toEqual([17, 20, 20])
   expect(times('start at 8, done at 9')).toEqual([8, 21, 21])
   expect(times('back by 2')).toEqual([null, 14, 14])
+  expect(times('start at 6, done 9-10pm')).toEqual([6, 21, 22])
+  expect(times('start at 6, done 11-1pm')).toEqual([6, 11, 13])
   expect(times('start at 6pm')).toEqual([18, null, null])
 })

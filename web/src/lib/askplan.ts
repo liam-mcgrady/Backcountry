@@ -152,6 +152,8 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
   const em = t.match(new RegExp(`\\b(?:end(?:ing)?|finish(?:ed|ing)?|done|back|wrap(?:ping)?)\\b\\s*(?:up\\s*)?(?:at|around|about|by|near|~)?\\s*${T}(?:\\s*(?:-|–|to|or)\\s*${T})?`))
   const late = /evening|tonight|after work|sunset|dusk|moonlight|\bnight\b/.test(t)
   const startMin = sm ? startClock(sm[1], late) : null
+  // "done 9-10pm": the pm is for both, unless that puts them out of order ("11-1pm").
+  if (em?.[2]?.endsWith('pm') && bare(em[1]) && clockMin(`${em[1].trim()}pm`) <= clockMin(em[2])) em[1] = `${em[1].trim()}pm`
   const endMin = em ? endClock(em[1], startMin == null ? null : startMin + 120) : null
   const endMaxMin = em?.[2] ? endClock(em[2], startMin == null ? null : endMin) : endMin
   let maxHours: number | null = null
