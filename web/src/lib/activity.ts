@@ -54,9 +54,10 @@ export function parseGPX(xml: string, name: string): ImportedTrack {
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
   if (doc.querySelector('parsererror')) throw new Error('Not a valid GPX file')
   const points: TrackPoint[] = []
-  for (const pt of Array.from(doc.getElementsByTagName('trkpt'))) {
+  const pts = Array.from(doc.getElementsByTagName('trkpt'))
+  for (const pt of pts) {
     const time = pt.getElementsByTagName('time')[0]?.textContent
-    if (!time) continue
+    if (!time || !Number.isFinite(Date.parse(time))) continue
     const ele = pt.getElementsByTagName('ele')[0]?.textContent
     // Heart rate lives in Garmin's TrackPointExtension (<gpxtpx:hr>) when present.
     const hrEl = Array.from(pt.getElementsByTagName('*')).find((e) => e.localName === 'hr')
@@ -68,6 +69,9 @@ export function parseGPX(xml: string, name: string): ImportedTrack {
       hr: hrEl?.textContent ? Number(hrEl.textContent) : null,
     })
   }
-  const trkName = doc.getElementsByTagName('name')[0]?.textContent?.trim()
-  return { name: trkName || name, sport: doc.getElementsByTagName('type')[0]?.textContent ?? null, source: 'gpx', points }
+  if (pts.length && !points.length) throw new Error('its points have no times, so it’s a route, not a recorded tour. Open it with Plan → Import a GPX route')
+  // The track's own name, else the file's. The first <name> in the file is often its author's or a waypoint's.
+  const own = (parent: string, tag: string) => Array.from(doc.getElementsByTagName(parent))
+    .flatMap((p) => Array.from(p.children).filter((c) => c.localName === tag)).map((c) => c.textContent?.trim()).find(Boolean)
+  return { name: own('trk', 'name') || own('metadata', 'name') || name, sport: own('trk', 'type') ?? null, source: 'gpx', points }
 }
