@@ -55,7 +55,7 @@ export function LearnPanel({ onClose }: { onClose: () => void }) {
     const l = track.lessons[i]
     const next = track.lessons[i + 1]
     return (
-      <Sheet title={l.title} onClose={() => { setOpen(null); onClose() }}>
+      <Sheet key={l.id} title={l.title} onClose={() => { setOpen(null); onClose() }}>
         <button className="link" onClick={() => setOpen(null)}>← {track.title}</button>
         <p className="muted">Lesson {i + 1} of {track.lessons.length} · about {l.minutes} min</p>
         {l.outline && <div className="callout">Outline only: the full lesson is still being written. Use the sources below meanwhile.</div>}
