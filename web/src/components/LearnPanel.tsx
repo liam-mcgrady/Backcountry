@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Sheet } from './Sheet'
 import { CURRICULUM, type Lesson, type Track } from '../lib/curriculum'
 import { renderMarkdown } from '../lib/markdown'
+import { remember } from '../lib/storage'
 
 const KEY = 'backcountry.learn.v1'
 type Progress = Record<string, { done: boolean; score?: number }>
@@ -46,7 +47,7 @@ export function LearnPanel({ onClose }: { onClose: () => void }) {
   const mark = (id: string, v: Progress[string]) => {
     const next = { ...progress, [id]: v }
     setProgress(next)
-    localStorage.setItem(KEY, JSON.stringify(next))
+    remember(KEY, JSON.stringify(next))
   }
   const html = useMemo(() => (open ? renderMarkdown(open.track.lessons[open.i].body) : ''), [open])
 

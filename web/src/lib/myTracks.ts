@@ -6,6 +6,7 @@ import { dbAll } from './db'
 import type { Tour } from './tour'
 import type { PlannedRoute } from './route'
 import { FONT_B } from './resorts'
+import { remember } from './storage'
 
 export const MY_TRACKS_KEY = 'backcountry.myTracks'
 export const myTracksOn = () => localStorage.getItem(MY_TRACKS_KEY) !== '0'
@@ -40,7 +41,7 @@ export function addMyTracksLayer(map: MlMap) {
 }
 
 export function setMyTracksVisible(map: MlMap, on: boolean) {
-  localStorage.setItem(MY_TRACKS_KEY, on ? '1' : '0')
+  remember(MY_TRACKS_KEY, on ? '1' : '0')
   for (const id of LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
 }
 

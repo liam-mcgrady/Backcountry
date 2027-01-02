@@ -31,6 +31,7 @@ import { RecordCard } from './components/RecordCard'
 import { getRecording, subscribe as subscribeRecorder, start as startRecording } from './lib/recorder'
 import { setAlertAlpha, unlockAudio } from './lib/alerts'
 import { savePasted } from './lib/avyforecast'
+import { remember, storageBlocked } from './lib/storage'
 import { linkedTours } from './lib/share'
 import { listenForOpenedFiles } from './lib/openWith'
 import { importTrackFile } from './lib/importTrack'
@@ -92,10 +93,11 @@ export default function App() {
   const forecastIn = useMemo(() => {
     const q = new URLSearchParams(location.search), f = q.get('forecast')
     if (!f) return false
-    savePasted(f)
+    let kept = true
+    try { savePasted(f) } catch { kept = false } // storage full: said below
     q.delete('forecast')
     window.history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '') + location.hash)
-    return true
+    return kept ? 'kept' : 'lost'
   }, [])
   const [panel, setPanel] = useState<Panel>(() => loadRescue() ? 'sos' : askParam != null || forecastIn || new URLSearchParams(location.search).has('route') ? 'plan' : 'none')
   const [basemap, setBasemap] = useState(BASEMAPS[0].id)
@@ -108,7 +110,7 @@ export default function App() {
   const [snowRun, setSnowRun] = useState<SnowRunout | null>(cachedSnowRunout)
   const [runout, setRunout] = useState<number>(() => (runoutAuto && cachedSnowRunout()?.alpha) || DEFAULT_RUNOUT.alpha)
   useEffect(() => {
-    localStorage.setItem('backcountry.runoutAuto', runoutAuto ? '1' : '0')
+    remember('backcountry.runoutAuto', runoutAuto ? '1' : '0')
     if (!runoutAuto) return
     loadSnowRunout().then((v) => { if (v) { setSnowRun(v); setRunout(v.alpha) } }).catch(() => {})
   }, [runoutAuto])
@@ -127,6 +129,11 @@ export default function App() {
   const [toast, setToastRaw] = useState<string | null>(null)
   const toastTimer = useRef(0)
   const setToast = (t: string) => { setToastRaw(t); clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToastRaw(null), 5000) }
+  useEffect(() => {
+    if (forecastIn === 'lost') setToast(saveFailedText('The avalanche forecast'))
+    // Stays until tapped: it's about losing trips and recordings.
+    if (storageBlocked) setToastRaw('Your browser is blocking storage, so trips, contacts and recordings are lost when you close this page. Allow site data for this site. Tap to hide.')
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // Back from Strava sign-in, then a quiet check for new tours a few seconds after opening.
   useEffect(() => {
     const msg = takeCallback()
@@ -435,7 +442,7 @@ export default function App() {
 
   useEffect(() => {
     const m = mapRef.current
-    localStorage.setItem('backcountry.snowOn', snowOn ? '1' : '0')
+    remember('backcountry.snowOn', snowOn ? '1' : '0')
     if (!mapReady || !m) return
     for (const id of SNOW_LAYERS) m.setLayoutProperty(id, 'visibility', snowOn ? 'visible' : 'none')
     if (!snowOn) return
