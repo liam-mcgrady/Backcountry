@@ -150,9 +150,12 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
   const T = '(noon|midday|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)(?![\\d:,.]*\\d|\\s*(?:-|to)?\\s*\\d*\\s*(?:h|hrs?|hours?|mi|miles?|ft|feet|foot|laps?)\\b)'
   const sm = t.match(new RegExp(`\\b(?:start(?:ing|s)?|leav(?:e|ing)|begin(?:ning)?|head(?:ing)? out|go(?:ing)?)\\b\\s*(?:at|around|about|by|near|~)?\\s*${T}`))
   const em = t.match(new RegExp(`\\b(?:end(?:ing)?|finish(?:ed|ing)?|done|back|wrap(?:ping)?)\\b\\s*(?:up\\s*)?(?:at|around|about|by|near|~)?\\s*${T}(?:\\s*(?:-|–|to|or)\\s*${T})?`))
-  const startMin = sm ? clockMin(sm[1], false) : null
-  const endMin = em ? clockMin(em[1], true) : null
-  const endMaxMin = em?.[2] ? clockMin(em[2], true) : endMin
+  const late = /evening|tonight|after work|sunset|dusk|moonlight|\bnight\b/.test(t)
+  const startMin = sm ? startClock(sm[1], late) : null
+  // "done 9-10pm": the pm is for both, unless that puts them out of order ("11-1pm").
+  if (em?.[2]?.endsWith('pm') && bare(em[1]) && clockMin(`${em[1].trim()}pm`) <= clockMin(em[2])) em[1] = `${em[1].trim()}pm`
+  const endMin = em ? endClock(em[1], startMin == null ? null : startMin + 120) : null
+  const endMaxMin = em?.[2] ? endClock(em[2], startMin == null ? null : endMin) : endMin
   let maxHours: number | null = null
   if (startMin != null) understood.push(`start ${fmtMin(startMin)}`)
   if (endMin != null) understood.push(`finish ${fmtMin(endMin)}${endMaxMin !== endMin ? `–${fmtMin(endMaxMin!)}` : ''}`)
@@ -172,15 +175,25 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
   return { text, level, area, maxClimbFt, minClimbFt, maxMiles, wants, day, targetHours, climbRate, descentRate, fun, startMin, endMin, endMaxMin, maxHours, understood }
 }
 
-/** "noon", "12", "3:30", "4pm" → minutes after midnight. Bare 1–7 o'clock means afternoon. */
-function clockMin(s: string, laterInDay: boolean): number {
+const bare = (s: string) => !/am|pm|noon|midday/.test(s)
+/** A start: bare 5–11 o'clock is morning, unless the request is for an evening. Bare 1–4 is afternoon. */
+function startClock(s: string, late: boolean) {
+  const m = clockMin(s)
+  return bare(s) && m >= 60 && m < (late ? 10 : 5) * 60 ? m + 720 : m
+}
+/** A finish: the first time the clock shows it at or after `from`. With no start given, bare 1–9 is afternoon. */
+function endClock(s: string, from: number | null) {
+  const m = clockMin(s)
+  return bare(s) && m >= 60 && m < 720 && (from == null ? m < 600 : m < from) ? m + 720 : m
+}
+/** "noon", "12", "3:30", "4pm" → minutes after midnight, as written. */
+function clockMin(s: string): number {
   if (/noon|midday/.test(s)) return 12 * 60
   const m = s.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/)!
   let h = Number(m[1]) % 24
   const min = Number(m[2] ?? 0)
   if (m[3] === 'pm' && h < 12) h += 12
   else if (m[3] === 'am' && h === 12) h = 0
-  else if (!m[3] && h >= 1 && h <= (laterInDay ? 9 : 7)) h += 12
   return h * 60 + min
 }
 const fmtMin = (m: number) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
