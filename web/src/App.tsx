@@ -540,7 +540,7 @@ export default function App() {
           <button className={basemap === 'usgs-imagery' ? 'on' : ''} onClick={() => setBasemap(basemap === 'usgs-imagery' ? 'usgs-topo' : 'usgs-imagery')}>Satellite</button>
         </div>
       )}
-      {filterOn ? <div className="legend"><div><i style={{ background: 'rgb(0,214,255)' }} />Matches your filter</div></div> : landOn ? <LandLegend /> : wideView && dangerOn && zones ? <DangerLegend /> : exposureOn ? <ExposureLegend /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
+      {filterOn ? <div className="legend"><div><i style={{ background: 'rgb(0,214,255)' }} />Matches your filter</div></div> : landOn ? <LandLegend /> : wideView && dangerOn && zones ? <DangerLegend /> : exposureOn ? <ExposureLegend slope={slopeOn} /> : slopeOn ? <SlopeLegend /> : aspectOn ? <AspectLegend /> : null}
 
       <nav className="nav">
         <div className="nav-brand"><Mountain size={24} strokeWidth={2.4} /><span>Backcountry</span></div>
@@ -739,13 +739,22 @@ function DangerLegend() {
   )
 }
 
-function ExposureLegend() {
+/** `slope`: the slope colors are drawn over these, so explain both. */
+function ExposureLegend({ slope }: { slope: boolean }) {
   return (
     <div className="legend">
       {EXPOSURE_CLASSES.map((k) => (
         <div key={k.cls}><i style={{ background: k.css }} />{k.label}</div>
       ))}
       <div className="muted small">Uncolored = not in or below avalanche terrain</div>
+      {slope && (
+        <>
+          <b>Slope angle, drawn on top</b>
+          <div className="slope-key">
+            {SLOPE_CLASSES.map((k) => <div key={k.label}><i style={{ background: `rgb(${k.color.join(',')})` }} />{k.label}</div>)}
+          </div>
+        </>
+      )}
     </div>
   )
 }
