@@ -106,11 +106,13 @@ export default function App() {
   const [fieldOn, setFieldOn] = useState(false)
   const [runoutAuto, setRunoutAuto] = useState(() => localStorage.getItem('backcountry.runoutAuto') !== '0')
   const [snowRun, setSnowRun] = useState<SnowRunout | null>(cachedSnowRunout)
+  const [snowRunFailed, setSnowRunFailed] = useState(false)
   const [runout, setRunout] = useState<number>(() => (runoutAuto && cachedSnowRunout()?.alpha) || DEFAULT_RUNOUT.alpha)
   useEffect(() => {
     localStorage.setItem('backcountry.runoutAuto', runoutAuto ? '1' : '0')
     if (!runoutAuto) return
-    loadSnowRunout().then((v) => { if (v) { setSnowRun(v); setRunout(v.alpha) } }).catch(() => {})
+    setSnowRunFailed(false)
+    loadSnowRunout().then((v) => { if (v) { setSnowRun(v); setRunout(v.alpha) } else setSnowRunFailed(true) }).catch(() => setSnowRunFailed(true))
   }, [runoutAuto])
   const runoutRef = useRef(runout)
   runoutRef.current = runout
@@ -591,7 +593,8 @@ export default function App() {
               </div>
               {runoutAuto ? (
                 <p className="muted">
-                  {snowRun ? <>{snowRun.reason}. From {snowRun.stations.map((x) => `${x.name} (${x.date.slice(5)})`).join(', ')} snow reports and the NWS forecast. A rule of thumb (about 1° longer per 5″ of new snow), not a forecast: check the UAC.</> : 'Reading recent snowfall…'}
+                  {snowRun ? <>{snowRun.reason}. From {snowRun.stations.map((x) => `${x.name} (${x.date.slice(5)})`).join(', ')} snow reports and the NWS forecast. A rule of thumb (about 1° longer per 5″ of new snow), not a forecast: check the UAC.</>
+                    : snowRunFailed ? `Recent snowfall didn’t load, so runouts aren’t adjusting to new snow. The map is using ${runout}°${runoutName(runout)}. After a big storm, pick Extreme.` : 'Reading recent snowfall…'}
                 </p>
               ) : <p className="muted">{RUNOUT_PRESETS.find((r) => r.alpha === runout)?.help}</p>}
             </>
@@ -704,6 +707,8 @@ export default function App() {
     </div>
   )
 }
+
+const runoutName = (alpha: number) => { const p = RUNOUT_PRESETS.find((r) => r.alpha === alpha); return p ? ` (${p.label})` : '' }
 
 function LoadingSheet() {
   return <div className="sheet"><p className="muted" style={{ padding: '24px 0' }}>Loading…</p></div>
