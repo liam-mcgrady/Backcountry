@@ -25,9 +25,14 @@ it('keeps the result of a download that ended while the panel was closed', async
   const p = J.saveArea(BOX, 'Millcreek', 'usgs-topo')
   J.forgetFinished()
   runs[0].done({ done: 40, failed: 3 }); await p
-  expect(J.offlineJob()).toMatchObject({ running: false, status: 'Millcreek saved for offline (3 tiles failed — try again).' })
+  expect(J.offlineJob()).toMatchObject({ running: false, status: 'Millcreek is only partly saved: 3 of 40 tiles failed, so parts of the map may be blank offline. Tap it again to get the rest.' })
   J.forgetFinished()
   expect(J.offlineJob().status).toBe('')
+})
+it('never says saved when nothing downloaded', async () => {
+  const p = J.saveArea(BOX, 'Millcreek', 'usgs-topo')
+  runs[0].done({ done: 40, failed: 40 }); await p
+  expect(J.offlineJob().status).toBe('Millcreek wasn’t saved. Nothing downloaded. Check your signal and the space on your phone, then try again.')
 })
 it('belongs to the newest area when a second one is started', async () => {
   const a = J.saveArea(BOX, 'Millcreek', 'usgs-topo'), b = J.saveArea(BOX, 'Big Cottonwood', 'usgs-topo')

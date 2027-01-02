@@ -20,6 +20,13 @@ export const setOfflineStatus = (status: string) => set({ status })
 /** A finished download's message has been read once the panel closes; a running one stays. */
 export function forgetFinished() { if (!job.running) set({ progress: null, status: '' }) }
 
+/** Only says "saved" when all of it was: a hole in the map matters most with no signal. */
+export function savedText(name: string, failed: number, total: number) {
+  if (!failed) return `${name} saved for offline.`
+  if (failed >= total) return `${name} wasn’t saved. Nothing downloaded. Check your signal and the space on your phone, then try again.`
+  return `${name} is only partly saved: ${failed.toLocaleString()} of ${total.toLocaleString()} tiles failed, so parts of the map may be blank offline. Tap it again to get the rest.`
+}
+
 /** Saves an area. Starting another one cancels this one, and then the job belongs to the new one. */
 export async function saveArea(bbox: BBox, name: string, basemapId: string) {
   const n = countTiles(bbox, basemapId)
@@ -34,7 +41,7 @@ export async function saveArea(bbox: BBox, name: string, basemapId: string) {
     const r = await runDownload(plan, (done, total, failed) => { if (current() && !ac.signal.aborted) set({ progress: { done, total, failed } }) }, ac.signal)
     if (!current()) return
     if (ac.signal.aborted) set({ running: false, progress: null, status: 'Cancelled.' })
-    else set({ running: false, status: `${name} saved for offline${r.failed ? ` (${r.failed} tiles failed — try again)` : ''}.` })
+    else set({ running: false, status: savedText(name, r.failed, plan.urls.length) })
   } catch (e) {
     if (!current()) return
     // Clearing offline data stops the download and shows its own message.
