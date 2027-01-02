@@ -45,7 +45,7 @@ import { SosSheet } from './components/SosSheet'
 import { loadRescue } from './lib/rescue'
 import { SkiFrom } from './components/SkiFrom'
 import { PlaceSearch } from './components/PlaceSearch'
-import { PlaceCard } from './components/PlaceCard'
+import { NoOfflineMaps, PlaceCard } from './components/PlaceCard'
 import { rememberPlace, type Place } from './lib/places'
 import type { DescentTarget } from './lib/descent'
 import { HeadingCone, getCompassOffset, setCompassOffset } from './lib/heading'
@@ -66,7 +66,7 @@ import { landAt, landHTML } from './lib/land'
 import { addLandLayer } from './lib/landLayer'
 import { LandLegend } from './components/LandCard'
 import { SNOW_LAYERS, addSnowLayer, refreshSnow } from './lib/snowLayer'
-import { ZONES, clearOffline, storageEstimate, type BBox } from './lib/offline'
+import { OFFLINE_WORKS, ZONES, clearOffline, storageEstimate, type BBox } from './lib/offline'
 import { cancelOffline, forgetFinished, offlineJob, saveArea, setOfflineStatus, subscribeOffline } from './lib/offlineJob'
 
 type Panel = 'none' | 'search' | 'sos' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
@@ -787,16 +787,17 @@ function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getV
 
   return (
     <Sheet title="Offline maps" onClose={onClose}>
-      <p className="muted">
+      <p className="muted" hidden={!OFFLINE_WORKS}>
         Saves {offlineBase.name} + terrain data (slope, aspect, 3D all work offline). Download on Wi-Fi before you go.
         {!base.offline && ` ${base.name} can't be saved offline; USGS Topo will be used.`}
       </p>
-      <div className="zones">
+      {!OFFLINE_WORKS && <NoOfflineMaps />}
+      {OFFLINE_WORKS && <div className="zones">
         {ZONES.map((z) => (
           <button key={z.id} onClick={() => download(z.bbox, z.name)}>{z.name}</button>
         ))}
         <button onClick={() => download(getViewBBox(), 'Current view')}>Current view</button>
-      </div>
+      </div>}
       {progress && (
         <div className="progress">
           <div style={{ width: `${(100 * progress.done) / Math.max(1, progress.total)}%` }} />

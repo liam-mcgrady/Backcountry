@@ -3,6 +3,7 @@
 // downloaded zone renders with no signal — including slope/aspect, which are
 // computed from the cached elevation tiles.
 
+import { Capacitor } from '@capacitor/core'
 import { BASEMAPS } from './layers'
 import { LAND_ZOOM, landTileUrl } from './land'
 import { DEM_MAX_ZOOM, demTileUrl } from './terrain'
@@ -10,6 +11,9 @@ import { DEM_MAX_ZOOM, demTileUrl } from './terrain'
 export const CACHE_BASEMAP = 'tiles-basemap'
 export const CACHE_DEM = 'tiles-dem'
 export const CACHE_LAND = 'tiles-land'
+
+/** Saved tiles are read back by the service worker, which iOS doesn't run inside the iPhone app. See docs/IOS_APP.md. */
+export const OFFLINE_WORKS = !Capacitor.isNativePlatform()
 
 export type BBox = [west: number, south: number, east: number, north: number]
 

@@ -3,12 +3,19 @@ import { Marker, type Map as MlMap } from 'maplibre-gl'
 import { Download, X } from 'lucide-react'
 import { DEFAULT_RUNOUT, exposureAt } from '../lib/exposure'
 import { aspectName, queryPoint } from '../lib/terrain'
-import { runDownload } from '../lib/offline'
+import { OFFLINE_WORKS, runDownload } from '../lib/offline'
 import { areaAround, exposureSummary, inWasatch, planArea, pointsAround, type Place } from '../lib/places'
 
 const MILES = 5
 /** Measured average for San Juan satellite, topo and elevation tiles together. */
 const MB_PER_TILE = 0.035
+
+/** In the iPhone app, instead of a download that could never be used. */
+export function NoOfflineMaps() {
+  return (
+    <p role="status"><b>Offline maps don’t work in the iPhone app yet.</b> Before you lose signal, open liam-mcgrady.github.io/Backcountry in Safari, add it to your Home Screen, and save your maps there.</p>
+  )
+}
 
 export function PlaceCard({ map, place, alpha, hidden, longRunout, onLongRunout, onSave, onClose }: {
   map: MlMap; place: Place; alpha: number; hidden: boolean
@@ -77,10 +84,11 @@ export function PlaceCard({ map, place, alpha, hidden, longRunout, onLongRunout,
         </>
       ) : (
         <div className="row">
-          <button className="primary" onClick={() => void save()}><Download size={15} /> Save {MILES} mi around (~{Math.round((plan.urls.length * MB_PER_TILE) / 10) * 10} MB)</button>
+          {OFFLINE_WORKS && <button className="primary" onClick={() => void save()}><Download size={15} /> Save {MILES} mi around (~{Math.round((plan.urls.length * MB_PER_TILE) / 10) * 10} MB)</button>}
           <button onClick={onSave}>Save waypoint</button>
         </div>
       )}
+      {!OFFLINE_WORKS && <div className="small"><NoOfflineMaps /></div>}
       {status && <p className="small" role="status">{status}</p>}
     </div>
   )
