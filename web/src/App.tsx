@@ -493,7 +493,7 @@ export default function App() {
         <div className="brand"><Mountain size={18} strokeWidth={2.4} /><span>Backcountry</span></div>
         <button className="search-btn" onClick={() => toggle('search')} aria-label="Find a place" title="Find a place"><Search size={18} /></button>
         <button className="sos-btn" onClick={() => setPanel(panel === 'sos' ? 'none' : 'sos')} aria-label="Emergency SOS">SOS</button>
-        <select defaultValue="" onChange={(e) => flyTo(e.target.value)} aria-label="Jump to zone">
+        <select value="" onChange={(e) => flyTo(e.target.value)} aria-label="Jump to zone">
           <option value="" disabled>Jump to…</option>
           {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
         </select>
