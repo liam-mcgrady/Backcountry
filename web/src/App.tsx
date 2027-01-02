@@ -211,6 +211,11 @@ export default function App() {
     void keepAwake(true)
   }
   const stopField = () => { void keepAwake(false); coneRef.current?.setFollow(false); mapRef.current?.easeTo({ pitch: 0, duration: 500 }); setFieldOn(false) }
+  /** Show my location and follow it. The locate button is a toggle: pressing it while it's already following turns it off. */
+  const followMe = () => {
+    const state = document.querySelector('.maplibregl-ctrl-geolocate')?.className ?? ''
+    if (!/geolocate-(active|waiting|background-error)/.test(state)) geoRef.current?.trigger()
+  }
   const [online, setOnline] = useState(navigator.onLine)
   const [mapReady, setMapReady] = useState(false)
   const tripStore = useActiveTrip()
@@ -674,7 +679,7 @@ export default function App() {
         <Suspense fallback={<LoadingSheet />}>
         <ToursPanel key={toursKey} alpha={runout} notes={notes} openId={tourOpenId}
           onFly={(samples, name, opts) => { setPanel('none'); setFly({ samples, name, ...opts }) }}
-          onRecordStart={() => { setPanel('none'); void coneRef.current?.enable(); geoRef.current?.trigger() }}
+          onRecordStart={() => { setPanel('none'); void coneRef.current?.enable(); followMe() }}
           onClose={() => { setPanel('none'); setTourOpenId(null) }}
           onShow={(t) => mapRef.current && showTour(mapRef.current, t)}
           onShowAll={() => { const m = mapRef.current; if (!m) return; setPanel('none'); setTracksOn(true); const n = fitAllTracks(m); if (!n) setToast('No saved tours or planned routes yet.') }} />
