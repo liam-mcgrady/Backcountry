@@ -96,7 +96,7 @@ export type AskRequest = {
   startMin: number | null
   endMin: number | null
   endMaxMin: number | null
-  /** Don't plan past this many hours (from a finish window). */
+  /** Don't plan past this many hours ("under 3 hours", or a finish window). */
   maxHours: number | null
   /** Only tours from this trailhead (its name), from the filters. */
   from?: string | null
@@ -122,11 +122,17 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
 
   let maxClimbFt: number | null = null, minClimbFt: number | null = null, maxMiles: number | null = null
   const ft = t.match(/(\d[\d,]*)\s*(?:ft|feet|foot|')\b/)
-  if (ft) { maxClimbFt = Number(ft[1].replace(/,/g, '')); understood.push(`about ${maxClimbFt.toLocaleString()} ft of climbing`) }
+  if (ft) {
+    const n = Number(ft[1].replace(/,/g, ''))
+    if (/(?:at least|more than|over|minimum(?: of)?)\s*$/.test(t.slice(0, ft.index))) { minClimbFt = n; understood.push(`at least ${n.toLocaleString()} ft of climbing`) }
+    else { maxClimbFt = n; understood.push(`about ${n.toLocaleString()} ft of climbing`) }
+  }
   const mi = t.match(/(\d+(?:\.\d+)?)\s*(?:mi|mile|miles)\b/)
   if (mi) { maxMiles = Number(mi[1]); understood.push(`up to ${maxMiles} mi each way`) }
   if (!ft && /short|quick|half.?day|couple (?:of )?hours|morning|easy day/.test(t)) { maxClimbFt = 1200; understood.push('a short tour') }
-  if (!ft && /long|big day|full.?day|all.?day/.test(t)) { minClimbFt = 1500; understood.push('a long day') }
+  // Not 'along', 'no longer than' or 'not too long'.
+  const t2 = t.replace(/\b(?:no|not|nothing|isn['’]?t)\s+(?:(?:too|that|so|as|very)\s+)?long(?:er)?\b|\bas long as\b/g, ' ')
+  if (!ft && /\blong(?:er)?\b|big day|full.?day|all.?day/.test(t2)) { minClimbFt = 1500; understood.push('a long day') }
 
   const wants: AskRequest['wants'] = []
   if (/lake/.test(t)) wants.push('lake')
@@ -135,9 +141,16 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
   if (/view|summit|peak|ridge/.test(t)) wants.push('views')
   if (wants.length) understood.push(`wants ${wants.join(', ')}`)
 
-  let targetHours: number | null = null
-  const hrs = t.match(/(\d+(?:\.\d+)?)\s*(?:-|to)?\s*(\d+(?:\.\d+)?)?\s*(?:h|hr|hrs|hour|hours)\b/)
-  if (hrs) { targetHours = Number(hrs[1]); understood.push(`at least ${targetHours} h out`) }
+  let targetHours: number | null = null, limitH: number | null = null
+  const hrs = t.match(/(\d+(?:\.\d+)?)\s*(?:-|–|to)?\s*(\d+(?:\.\d+)?)?\s*(?:h|hr|hrs|hour|hours)\b/)
+  if (hrs) {
+    const a = Number(hrs[1]), b = hrs[2] ? Number(hrs[2]) : null
+    const most = /(?:under|less than|(?:no|not) (?:more|longer) than|shorter than|at most|up to|within|max(?:imum)?(?: of)?)\s*(?:about|around)?\s*$/.test(t.slice(0, hrs.index))
+      || /^\s*(?:max\b|maximum|at most|or less|or under|tops)/.test(t.slice(hrs.index! + hrs[0].length))
+    if (most) { limitH = b ?? a; understood.push(`no more than ${limitH} h out`) }
+    else if (b != null && b > a) { targetHours = a; limitH = b; understood.push(`${a}–${b} h out`) }
+    else { targetHours = a; understood.push(`at least ${a} h out`) }
+  }
   else if (/half.?day/.test(t)) { targetHours = 3.5; understood.push('half a day') }
   else if (/full.?day|all.?day/.test(t)) { targetHours = 6; understood.push('a full day') }
 
@@ -160,6 +173,7 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
     targetHours = (endMin - startMin) / 60
     maxHours = ((endMaxMin ?? endMin) - startMin) / 60
   }
+  maxHours ??= limitH
 
   const fun = /good skiers?|strong skiers?|steeper|more fun|\bfun\b|not (?:so |too )?mellow|playful|pitch|faces?\b/.test(t)
   if (fun) understood.push('steeper safe faces where possible')
@@ -191,6 +205,12 @@ function fitLaps(baseH: number, lapH: number, r: AskRequest) {
   let n = Math.ceil((r.targetHours - baseH) / lapH)
   if (r.maxHours != null) while (n > 0 && baseH + n * lapH > r.maxHours + 0.05) n--
   return n
+}
+
+/** A tour past the longest time asked for ranks lower and says so. */
+export function overMax(totalH: number, r: Pick<AskRequest, 'maxHours'>) {
+  if (r.maxHours == null || totalH <= r.maxHours + 0.05) return null
+  return { penalty: 20 + (totalH - r.maxHours) * 10, note: `Longer than you asked for (about ${totalH.toFixed(1)} h).` }
 }
 
 const LEVEL_RANK: Record<Level, number> = { beginner: 0, intermediate: 1, advanced: 2 }
@@ -365,7 +385,9 @@ export async function planTours(r: AskRequest, alpha0: number, defaultClimb: num
         score -= laps * 3
       }
       const totalH = baseH + (lap ? laps * lap.hours : 0)
-      if (r.targetHours && totalH > r.targetHours * 1.6) { score -= (totalH - r.targetHours) * 10; notes.push(`Longer than you asked for (about ${totalH.toFixed(1)} h).`) }
+      if (r.targetHours && totalH > Math.max(r.targetHours * 1.6, r.maxHours ?? 0)) { score -= (totalH - r.targetHours) * 10; notes.push(`Longer than you asked for (about ${totalH.toFixed(1)} h).`) }
+      const over = overMax(totalH, r)
+      if (over) { score -= over.penalty; if (!notes.some((n) => n.includes(' h).'))) notes.push(over.note) }
       const descents = descentsOf(S, { reverse: true })
       const lapDescents = lap ? descentsOf(S.slice(lap.from, lap.to + 1), { reverse: true }) : []
       const rev = (x: RouteSample[]) => [...x].reverse()
@@ -444,7 +466,9 @@ async function facePlan(b: Candidate, r: AskRequest, alpha: number, climbRate: n
     if (avyM > 0) { score -= 60 + avyM / 5; notes.push(`${Math.round(avyM * FT)} ft in avalanche terrain.`) }
     if (unknownM > 0) { score -= 60 + unknownM / 5; notes.push(`Avalanche data didn’t load for ${Math.round(unknownM * FT)} ft.`) }
     if (runM > 0) { score -= 20 + runM / 15; notes.push(`${Math.round(runM * FT)} ft passes below avalanche terrain (runout).`) }
-    if (r.targetHours && totalH > r.targetHours * 1.6) score -= (totalH - r.targetHours) * 10
+    if (r.targetHours && totalH > Math.max(r.targetHours * 1.6, r.maxHours ?? 0)) score -= (totalH - r.targetHours) * 10
+    const over = overMax(totalH, r)
+    if (over) { score -= over.penalty; notes.push(over.note) }
     let align: Alignment | undefined
     if (fc) {
       align = alignRoute(fc, a.samples, [...aFace.samples, ...[...aExit.samples].reverse()], { faceAspect: face.aspect, faceMaxSlope: face.maxSlope, runoutM: runM, unknownM })
