@@ -611,7 +611,12 @@ export default function App() {
           {avOn && <AvalancheStatus data={avData} />}
           <label><input type="checkbox" checked={filterOn} onChange={(e) => { setFilterOn(e.target.checked); if (e.target.checked) setSlopeOn(false) }} /> Terrain filter (match the forecast)</label>
           {filterOn && <TerrainFilterControls value={filter} onChange={setFilter} />}
-          <label><input type="checkbox" checked={slopeOn} onChange={(e) => { setSlopeOn(e.target.checked); if (e.target.checked) setLandOn(false) }} /> Slope angle</label>
+          <label><input type="checkbox" checked={slopeOn} onChange={(e) => {
+            setSlopeOn(e.target.checked)
+            if (!e.target.checked || !landOn) return
+            setLandOn(false)
+            if (exposureBeforeLand.current) setExposureOn(true) // it was only hidden while land was on
+          }} /> Slope angle</label>
           {slopeOn && (
             <input type="range" min={0.2} max={0.9} step={0.05} value={slopeOpacity}
               onChange={(e) => setSlopeOpacity(Number(e.target.value))} aria-label="Slope opacity" />
