@@ -515,11 +515,16 @@ export async function briefing(c: Candidate, dayOffset: 0 | 1, req?: AskRequest 
     }
   } else if (light.sunrise && light.sunset) {
     backBy = new Date(light.sunset.getTime() - 60 * 60_000)
+    // You picked only the finish: plan backward from it, unless daylight runs out first.
+    const by = req?.endMaxMin != null ? new Date(date) : null
+    by?.setHours(0, req!.endMaxMin!, 0, 0)
+    const early = by != null && by < backBy
+    if (early) backBy = by
     start = new Date(light.sunrise.getTime() + (cold ? 60 : 15) * 60_000)
     const descentH = c.downH
     turnaround = new Date(backBy.getTime() - descentH * 3.6e6)
     const latestStart = new Date(backBy.getTime() - hours * 3.6e6 - 30 * 60_000)
-    if (latestStart < start) flags.push({ level: 'stop', text: 'This tour takes longer than the usable daylight. Pick a shorter one.' })
+    if (latestStart < start) flags.push({ level: 'stop', text: early ? `This tour doesn’t fit between ${clockTime(start)} and ${clockTime(backBy)}. Pick a shorter one, or finish later.` : 'This tour takes longer than the usable daylight. Pick a shorter one.' })
     else if (start.getTime() + hours * 3.6e6 > backBy.getTime() - 90 * 60_000) start = new Date(Math.max(light.sunrise.getTime(), latestStart.getTime() - 60 * 60_000))
   }
 
