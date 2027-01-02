@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Mountain, Route as RouteIcon, ShieldPlus, Triangle } from 'lucide-react'
 
 const KEY = 'backcountry.welcome.v1'
@@ -29,6 +29,8 @@ export function Welcome() {
     try { return localStorage.getItem(KEY) === '1' } catch { return true }
   })
   const [step, setStep] = useState(0)
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => { card.current?.focus({ preventScroll: true }) }, [step, seen])
   if (seen) return null
   const done = () => {
     try { localStorage.setItem(KEY, '1') } catch { /* private mode */ }
@@ -36,9 +38,16 @@ export function Welcome() {
   }
   const last = step === CARDS.length
   const c = CARDS[step]
+  // Keep Tab inside the card: the app behind it can't be used yet.
+  const keepIn = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab') return
+    const all = [...card.current!.querySelectorAll('button')], at = document.activeElement
+    const first = all[0], end = all[all.length - 1]
+    if (e.shiftKey ? at === first || at === card.current : at === end) { e.preventDefault(); (e.shiftKey ? end : first).focus() }
+  }
   return (
-    <div className="welcome" role="dialog" aria-modal="true" aria-label="Welcome">
-      <div className="welcome-card">
+    <div className="welcome" role="dialog" aria-modal="true" aria-label="Welcome" onKeyDown={keepIn}>
+      <div className="welcome-card" ref={card} tabIndex={-1}>
         {!last ? (
           <>
             <div className="welcome-icon"><c.icon size={30} strokeWidth={2.2} /></div>
