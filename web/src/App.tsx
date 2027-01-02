@@ -28,7 +28,7 @@ import { FlyThrough } from './components/FlyThrough'
 import { addRouteLayer } from './lib/routeLayer'
 import type { RouteSample } from './lib/route'
 import { RecordCard } from './components/RecordCard'
-import { getRecording, subscribe as subscribeRecorder, start as startRecording } from './lib/recorder'
+import { getRecording, resume as resumeRecording, subscribe as subscribeRecorder, start as startRecording } from './lib/recorder'
 import { setAlertAlpha, unlockAudio } from './lib/alerts'
 import { savePasted } from './lib/avyforecast'
 import { linkedTours } from './lib/share'
@@ -200,7 +200,9 @@ export default function App() {
     setLandOn(false)
     setSlopeOn(false) // one clear overlay in the field: avalanche terrain and runouts
     setPanel('none')
-    if (!getRecording()) startRecording()
+    const rec = getRecording()
+    if (!rec) startRecording()
+    else if (rec.status === 'paused') resumeRecording() // alerts only run while recording
     const dot = document.querySelector('.maplibregl-user-location-dot')
     if (geo && !dot) geo.trigger()
     setTimeout(() => {
@@ -211,6 +213,14 @@ export default function App() {
     void keepAwake(true)
   }
   const stopField = () => { void keepAwake(false); coneRef.current?.setFollow(false); mapRef.current?.easeTo({ pitch: 0, duration: 500 }); setFieldOn(false) }
+  // The recording was saved or discarded: alerts have stopped, so field mode can't stay lit.
+  useEffect(() => {
+    if (!fieldOn || recording) return
+    void keepAwake(false)
+    coneRef.current?.setFollow(false)
+    mapRef.current?.setPitch(0) // at once: opening the saved tour moves the map next
+    setFieldOn(false)
+  }, [fieldOn, recording]) // eslint-disable-line react-hooks/exhaustive-deps
   const [online, setOnline] = useState(navigator.onLine)
   const [mapReady, setMapReady] = useState(false)
   const tripStore = useActiveTrip()
