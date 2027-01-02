@@ -43,10 +43,11 @@ function QuizView({ lesson, onPass }: { lesson: Lesson; onPass: (score: number) 
 export function LearnPanel({ onClose }: { onClose: () => void }) {
   const [progress, setProgress] = useState<Progress>(loadProgress)
   const [open, setOpen] = useState<{ track: Track; i: number } | null>(null)
+  const [saveFailed, setSaveFailed] = useState(false)
   const mark = (id: string, v: Progress[string]) => {
     const next = { ...progress, [id]: v }
     setProgress(next)
-    localStorage.setItem(KEY, JSON.stringify(next))
+    try { localStorage.setItem(KEY, JSON.stringify(next)); setSaveFailed(false) } catch { setSaveFailed(true) }
   }
   const html = useMemo(() => (open ? renderMarkdown(open.track.lessons[open.i].body) : ''), [open])
 
@@ -65,6 +66,7 @@ export function LearnPanel({ onClose }: { onClose: () => void }) {
         {l.quiz.length > 0
           ? <QuizView key={l.id} lesson={l} onPass={(score) => mark(l.id, { done: true, score })} />
           : !l.outline && <div className="stack"><button onClick={() => mark(l.id, { done: true })}>Mark as done</button></div>}
+        {saveFailed && <div className="callout" role="status">Your lesson progress didn’t save, so the tick will be gone when you close Learn. Your phone may be out of space.</div>}
         <details className="howto">
           <summary>Sources</summary>
           <ul className="sources">{l.sources.map((s) => <li key={s}>{s}</li>)}</ul>
