@@ -103,14 +103,27 @@ export type AskRequest = {
   understood: string[]
 }
 
+const STEEP = String.raw`(?:steep\w*|couloirs?|chutes?|big lines?)`
+const EXPERT = String.raw`(?:experts?|advanced)`
+/** "avoid", "nothing", "not too" … then the word, within the same few words; also the rest of a list ("steep slopes or couloirs"). */
+const negated = (word: string) => new RegExp(
+  String.raw`\b(?:avoid\w*|no|not|nothing|never|without|less|away from|(?:stay|staying|keep|keeping) off|(?:do|does|is|are|was|were|wo|ca|should)n['’]?t)\b(?:(?!\bbut\b)[^.,;!?]){0,25}?\b${word}\b(?:(?:\s+\w+){0,2}?\s*(?:,|\bor\b|\band\b|&)\s*(?:\w+\s+){0,2}?${word}\b)*`, 'g')
+/** The other way round: "steep terrain is not wanted", "steep isn't for us". */
+const UNWANTED = new RegExp(String.raw`\b${STEEP}(?:\s+\w+)?\s+(?:(?:is|are)\s+not|(?:is|are)n['’]?t|not)\s+(?:wanted|okay|ok|for (?:me|us)|our thing|my thing)\b`)
+/** The request says to keep off steep ground ("avoid steep slopes", "nothing too steep"). */
+export const avoidsSteep = (text: string) => negated(STEEP).test(text.toLowerCase()) || UNWANTED.test(text.toLowerCase())
+
 /** Read a plain-language request: level, area, length, what you'd like to see, which day. */
 export function parseRequest(text: string, now = new Date()): AskRequest {
   const t = text.toLowerCase()
   const understood: string[] = []
   let level: Level = 'intermediate'
+  const mellow = avoidsSteep(t)
   if (/beginner|intro|first|new to|safe|easy|mellow|low.?angle|gentle|familiar|learn|cautious|conservative/.test(t)) level = 'beginner'
-  else if (/advanced|expert|steep|big lines?|couloir|chute/.test(t)) level = 'advanced'
+  else if (mellow) level = /intermediate|advanced|expert/.test(t) ? 'intermediate' : 'beginner'
+  else if (/advanced|expert|steep|big lines?|couloir|chute/.test(t.replace(negated(EXPERT), ' '))) level = 'advanced'
   understood.push(`${level} level`)
+  if (mellow) understood.push('nothing steep')
 
   let area: Area | null = null
   if (/brighton|solitude|silver lake/.test(t)) area = 'brighton'
@@ -161,7 +174,7 @@ export function parseRequest(text: string, now = new Date()): AskRequest {
     maxHours = ((endMaxMin ?? endMin) - startMin) / 60
   }
 
-  const fun = /good skiers?|strong skiers?|steeper|more fun|\bfun\b|not (?:so |too )?mellow|playful|pitch|faces?\b/.test(t)
+  const fun = !mellow && /good skiers?|strong skiers?|steeper|more fun|\bfun\b|not (?:so |too )?mellow|playful|pitch|faces?\b/.test(t)
   if (fun) understood.push('steeper safe faces where possible')
 
   let day: 0 | 1 = now.getHours() >= 15 ? 1 : 0
@@ -387,8 +400,9 @@ export async function planTours(r: AskRequest, alpha0: number, defaultClimb: num
       // no route found (e.g. destination boxed in by terrain): skip it
     }
   }
-  if (r.fun && !rules.allowFaces) onProgress?.('No steeper faces today: the forecast danger is too high.')
-  if (r.fun && rules.allowFaces) {
+  const fun = r.fun && !avoidsSteep(r.text) // the panel turns `fun` on for any mention of "steep"
+  if (fun && !rules.allowFaces) onProgress?.('No steeper faces today: the forecast danger is too high.')
+  if (fun && rules.allowFaces) {
     const base = [...out].sort((a, b) => b.score - a.score).slice(0, 2)
     for (const b of base) {
       onProgress?.(`Looking for steeper safe faces near ${b.tour.name}…`)
