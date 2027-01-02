@@ -66,7 +66,7 @@ import { landAt, landHTML } from './lib/land'
 import { addLandLayer } from './lib/landLayer'
 import { LandLegend } from './components/LandCard'
 import { SNOW_LAYERS, addSnowLayer, refreshSnow } from './lib/snowLayer'
-import { ZONES, clearOffline, storageEstimate, type BBox } from './lib/offline'
+import { ZONES, clearOffline, offlineBase, storageEstimate, type BBox } from './lib/offline'
 import { cancelOffline, forgetFinished, offlineJob, saveArea, setOfflineStatus, subscribeOffline } from './lib/offlineJob'
 
 type Panel = 'none' | 'search' | 'sos' | 'layers' | 'plan' | 'offline' | 'weather' | 'safety' | 'tours' | 'notes' | 'learn'
@@ -774,7 +774,7 @@ function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getV
   const { progress, running, status } = useSyncExternalStore(subscribeOffline, offlineJob)
   const [usage, setUsage] = useState<string>('')
   const base = BASEMAPS.find((b) => b.id === basemap) ?? BASEMAPS[0]
-  const offlineBase = base.offline ? base : BASEMAPS[0]
+  const saved = offlineBase(basemap)
 
   const refreshUsage = async () => {
     const e = await storageEstimate()
@@ -783,12 +783,12 @@ function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getV
   useEffect(() => { refreshUsage() }, [running])
   useEffect(() => forgetFinished, [])
 
-  const download = (bbox: BBox, name: string) => void saveArea(bbox, name, offlineBase.id)
+  const download = (bbox: BBox, name: string) => void saveArea(bbox, name, saved.id)
 
   return (
     <Sheet title="Offline maps" onClose={onClose}>
       <p className="muted">
-        Saves {offlineBase.name} + terrain data (slope, aspect, 3D all work offline). Download on Wi-Fi before you go.
+        Saves {saved.name} + terrain data (slope, aspect, 3D all work offline). Download on Wi-Fi before you go.
         {!base.offline && ` ${base.name} can't be saved offline; USGS Topo will be used.`}
       </p>
       <div className="zones">

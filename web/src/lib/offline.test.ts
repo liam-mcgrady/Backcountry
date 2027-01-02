@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CACHE_BASEMAP, CACHE_DEM, MAX_TILES, ZONES, clearOffline, countTiles, planDownload, runDownload, type DownloadPlan } from './offline'
+import { CACHE_BASEMAP, CACHE_DEM, MAX_TILES, ZONES, clearOffline, countTiles, offlineBase, planDownload, runDownload, type DownloadPlan } from './offline'
 
 // layers.ts reads the page address as it loads.
 vi.hoisted(() => vi.stubGlobal('location', { origin: 'https://example.test' }))
@@ -95,4 +95,13 @@ describe('download size', () => {
   it('sees that a zoomed-out view is far too big', () => {
     expect(countTiles([-114, 37, -109, 42], 'usgs-topo')).toBeGreaterThan(MAX_TILES)
   })
+})
+
+it('saves USGS Topo when the map showing can’t be saved', () => {
+  expect(offlineBase('opentopo').id).toBe('usgs-topo')
+  expect(offlineBase('usgs-topo').id).toBe('usgs-topo')
+  expect(offlineBase('usgs-imagery').id).toBe('usgs-imagery')
+  expect(offlineBase('natural').id).toBe('usgs-imagery')
+  const maps = (id: string) => new Set(planDownload(ZONES[0].bbox, id).urls.filter((u) => u.cache === CACHE_BASEMAP).map((u) => u.url.match(/services\/(\w+)/)![1]))
+  expect(maps('opentopo')).toEqual(new Set(['USGSTopo']))
 })

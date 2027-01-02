@@ -41,12 +41,19 @@ export function tilesInBBox(bbox: BBox, minZ: number, maxZ: number, ring: (z: nu
   return out
 }
 
+/** The map that gets saved: the one showing, or USGS Topo when its provider doesn't allow saving. */
+export function offlineBase(basemapId: string) {
+  const b = BASEMAPS.find((x) => x.id === basemapId)
+  if (!b) return BASEMAPS[0] // Natural is drawn from Satellite
+  return b.offline ? b : BASEMAPS.find((x) => x.id === 'usgs-topo')!
+}
+
 /** Tiles one download may hold: several times the biggest listed zone. Zoomed out, a view is millions. */
 export const MAX_TILES = 20_000
 
 /** How many tiles a download would hold, without building the list. */
 export function countTiles(bbox: BBox, basemapId: string): number {
-  const base = BASEMAPS.find((b) => b.id === basemapId && b.offline) ?? BASEMAPS[0]
+  const base = offlineBase(basemapId)
   const count = (maxZ: number, ring: (z: number) => number = () => 0) => {
     let n = 0
     for (let z = 9; z <= maxZ; z++) {
@@ -66,7 +73,7 @@ const exposureRing = (z: number) => (z === 14 ? 2 : z >= 11 && z <= 13 ? 1 : 0)
 
 export function planDownload(bbox: BBox, basemapId: string): DownloadPlan {
   const urls: DownloadPlan['urls'] = []
-  const base = BASEMAPS.find((b) => b.id === basemapId && b.offline) ?? BASEMAPS[0]
+  const base = offlineBase(basemapId)
   for (const [z, x, y] of tilesInBBox(bbox, 9, base.maxzoom)) {
     urls.push({
       url: base.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)),
