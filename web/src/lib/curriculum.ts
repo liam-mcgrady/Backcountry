@@ -23,7 +23,7 @@ const S = {
   scale: 'North American Public Avalanche Danger Scale (avalanche.org).',
   uac: 'Utah Avalanche Center forecasts and education pages (utahavalanchecenter.org).',
   encyclopedia: 'Avalanche Encyclopedia (avalanche.org).',
-  falk: 'Falk, M., Brugger, H. & Adler-Kastner, L. (1994). Avalanche survival chances. Nature 368, 21.',
+  rauch: 'Rauch, S. et al. (2024). Avalanche survival rates in Switzerland, 1981–2020. JAMA Network Open 7(9), e2435253.',
   mccammon: 'McCammon, I. (2004). Heuristic traps in recreational avalanche accidents: evidence and implications. Avalanche News 68.',
   ates: 'Statham, G., McMahon, B. & Tomm, I. (2006). The Avalanche Terrain Exposure Scale. Proc. International Snow Science Workshop.',
   ect: 'Simenhois, R. & Birkeland, K. (2009). The Extended Column Test: test effectiveness, spatial variability, and comparison with the Propagation Saw Test. Cold Regions Science and Technology 59, 210–216.',
@@ -175,7 +175,7 @@ Use **Notes → Red flag** to record what you saw, where, and when. Over a seaso
 If your partner is fully buried, **you are the rescue team**. Search and rescue can't get there in time.
 
 ## The survival curve
-In a classic study of 422 complete burials in Switzerland (Falk et al., 1994), about **92%** survived if dug out within 18 minutes, falling to about **30%** by 35 minutes. Most early deaths are from asphyxia. Every minute counts.
+In a study of 1,643 people buried with their head and chest under the snow in Switzerland (Rauch et al., 2024), about **91%** survived if rescued within 10 minutes, falling to about **31%** between 10 and 30 minutes. Most early deaths are from asphyxia. Every minute counts.
 
 ## Gear: all three, every time, for everyone
 **Beacon** (worn on your body, switched to send), **shovel** (metal blade), **probe**. A beacon without a shovel is useless: digging is the slowest part of a rescue.
@@ -191,12 +191,12 @@ In a classic study of 422 complete burials in Switzerland (Falk et al., 1994), a
 > Practice until a single burial takes under 3 minutes from first signal to probe strike. Many shops and guide services offer beacon practice; a rescue course is the next step.
 `,
       quiz: [
-        { q: 'Roughly what share of fully buried victims survive if dug out within 18 minutes (Falk et al. 1994)?', options: ['About 30%', 'About 50%', 'About 92%', '100%'], answer: 2, why: 'About 92% at 18 minutes, dropping to about 30% by 35 minutes. That is why companion rescue, not SAR, saves lives.' },
+        { q: 'Roughly what share of buried people survive if rescued within 10 minutes (Rauch et al. 2024)?', options: ['About 30%', 'About 50%', 'About 91%', '100%'], answer: 2, why: 'About 91% in the first 10 minutes, dropping to about 31% between 10 and 30 minutes. That is why companion rescue, not SAR, saves lives.' },
         { q: 'You get a probe strike 1 m deep. Where do you start digging?', options: ['Directly on top of the probe', 'About 1–1.5 m downhill of the probe', '5 m uphill', 'Wait for SAR'], answer: 1, why: 'Starting downhill lets you dig in horizontally and move snow out efficiently instead of digging a deep vertical hole.' },
         { q: 'During a search, your partner\'s beacon should be…', options: ['Still on send', 'Switched to search (or off)', 'In their pack', 'Doesn\'t matter'], answer: 1, why: 'A beacon left on send confuses the searchers\' beacons. Only the buried victim should be transmitting.' },
       ],
       drill: 'Have a friend bury your beacon (on send) in a backpack in a yard or park with snow, and time your search from first signal to probe strike. Repeat until it is under 3 minutes.',
-      sources: [S.falk, S.tremper, S.handbook],
+      sources: [S.rauch, S.tremper, S.handbook],
     },
     {
       id: 'human-factors',
