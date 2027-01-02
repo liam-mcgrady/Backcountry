@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Map as MlMap } from 'maplibre-gl'
 import {
-  PRECIP_COLORS, clearPrecip, frameLabel, loadPrecipFrames, precipFrameLoaded, showPrecipFrame, type PrecipFrame,
+  PRECIP_COLORS, clearPrecip, frameLabel, frameOfSource, loadPrecipFrames, precipFrameLoaded, precipWarning, showPrecipFrame, type FrameTiles, type PrecipFrame,
 } from '../lib/precip'
 
 const TICK_MS = 650
@@ -14,7 +14,28 @@ export function PrecipBar({ map, onClose }: { map: MlMap; onClose: () => void })
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState('')
   const [info, setInfo] = useState(false)
+  const [tiles, setTiles] = useState<Record<string, FrameTiles>>({})
+  const [now, setNow] = useState(Date.now)
   const waits = useRef(0)
+
+  // The age of what's drawn has to keep counting, above all when updates stop coming.
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 20_000)
+    return () => clearInterval(t)
+  }, [])
+
+  // Count each frame's pictures as they arrive or fail. Before loading frames, so none is missed.
+  useEffect(() => {
+    const count = (e: object, key: keyof FrameTiles) => {
+      const { sourceId, tile } = e as { sourceId?: string; tile?: unknown }
+      const id = frameOfSource(sourceId)
+      if (id && tile) setTiles((all) => { const was = all[id] ?? { ok: 0, bad: 0 }; return { ...all, [id]: { ...was, [key]: was[key] + 1 } } })
+    }
+    const ok = (e: object) => count(e, 'ok'), bad = (e: object) => count(e, 'bad')
+    map.on('sourcedata', ok)
+    map.on('error', bad)
+    return () => { map.off('sourcedata', ok); map.off('error', bad) }
+  }, [map])
 
   // Load the frame list, and rebuild it every 10 minutes so "latest" stays current.
   useEffect(() => {
@@ -24,6 +45,8 @@ export function PrecipBar({ map, onClose }: { map: MlMap; onClose: () => void })
         const f = await loadPrecipFrames()
         if (!alive) return
         clearPrecip(map)
+        setTiles({})
+        setNow(Date.now())
         setFrames(f)
         setIndex(f.filter((x) => x.kind === 'radar').length - 1) // start on the latest radar
         setError('')
@@ -55,7 +78,8 @@ export function PrecipBar({ map, onClose }: { map: MlMap; onClose: () => void })
   }, [playing, frames, map])
 
   const f = frames[index]
-  const label = f ? frameLabel(f) : null
+  const label = f ? frameLabel(f, now) : null
+  const warning = precipWarning(f, f && tiles[f.id], !!error)
   const nRadar = frames.filter((x) => x.kind === 'radar').length
 
   return (
@@ -66,9 +90,9 @@ export function PrecipBar({ map, onClose }: { map: MlMap; onClose: () => void })
         </button>
         <div className="precip-main">
           <div className="precip-label">
-            {error ? <span className="err">{error}</span> : label ? (
+            {label ? (
               <><b>{label.when}</b> <span className={f!.kind === 'forecast' ? 'fc' : ''}>{label.rel}</span></>
-            ) : 'Loading radar…'}
+            ) : error ? <span className="err">{error}</span> : 'Loading radar…'}
           </div>
           <input type="range" min={0} max={Math.max(0, frames.length - 1)} value={index}
             style={{ '--split': frames.length > 1 ? `${((nRadar - 1) / (frames.length - 1)) * 100}%` : '100%' } as CSSProperties}
@@ -76,6 +100,7 @@ export function PrecipBar({ map, onClose }: { map: MlMap; onClose: () => void })
         </div>
         <button className="close" onClick={onClose} aria-label="Hide precipitation">✕</button>
       </div>
+      {warning && <p className="small err" role="status">{warning}</p>}
       <div className="precip-legend">
         <span>Light</span>
         <i style={{ background: `linear-gradient(90deg, ${PRECIP_COLORS.join(',')})` }} />

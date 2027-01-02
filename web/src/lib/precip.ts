@@ -129,6 +129,19 @@ export function frameLabel(f: PrecipFrame, now = Date.now()): { when: string; re
   const mins = Math.round((f.valid.getTime() - now) / 60_000)
   const abs = Math.abs(mins)
   const span = abs < 60 ? `${abs} min` : `${Math.floor(abs / 60)}h${abs % 60 ? ` ${abs % 60}m` : ''}`
-  const rel = f.kind === 'radar' ? (abs <= 7 ? 'latest radar' : `radar, ${span} ago`) : `forecast, in ${span}`
+  const rel = f.kind === 'radar' ? (abs <= 7 ? 'latest radar' : `radar, ${span} ago`) : mins < 0 ? `forecast for ${span} ago` : `forecast, in ${span}`
   return { when, rel }
+}
+
+/** How many of a frame's map pictures arrived, and how many failed. */
+export type FrameTiles = { ok: number; bad: number }
+
+/** The frame a map event is about, or null when it's about something else. */
+export const frameOfSource = (sourceId: unknown) => (typeof sourceId === 'string' && sourceId.startsWith(PREFIX) ? sourceId.slice(PREFIX.length) : null)
+
+/** What to say when what's drawn can't be taken at face value: a missing picture looks just like dry weather. */
+export function precipWarning(f: PrecipFrame | undefined, tiles: FrameTiles | undefined, updateFailed: boolean): string {
+  const what = f?.kind === 'forecast' ? 'forecast' : 'radar'
+  const missing = !tiles?.bad ? '' : tiles.ok ? `Part of this ${what} picture didn’t load.` : `This ${what} picture didn’t load. An empty map doesn’t mean it’s dry.`
+  return [missing, f && updateFailed ? 'Couldn’t check for newer radar.' : ''].filter(Boolean).join(' ')
 }
