@@ -1,7 +1,12 @@
 // Share a route as a link: the line is packed into the URL (Google encoded polyline), so the
 // person you send it to opens it straight in the app. Nothing is uploaded anywhere.
+import { Capacitor } from '@capacitor/core'
 import { simplify } from './autoroute'
 import type { LngLat } from './route'
+
+const WEBSITE = 'https://liam-mcgrady.github.io/Backcountry/'
+/** Where links open. The iPhone app's own address (capacitor://localhost) means nothing on another phone. */
+const appUrl = () => (Capacitor.isNativePlatform() ? WEBSITE : `${location.origin}${import.meta.env.BASE_URL}`)
 
 export function encodePolyline(pts: LngLat[], precision = 5) {
   const f = 10 ** precision
@@ -35,7 +40,7 @@ export function decodePolyline(s: string, precision = 5): LngLat[] {
 /** A link that opens this route in the app. */
 export function routeLink(name: string, pts: LngLat[], note?: string, opts: { fly?: boolean } = {}) {
   const line = simplify(pts, 0.00002) // ~2 m: keeps the shape, shortens the link
-  const u = new URL(`${location.origin}${import.meta.env.BASE_URL}`)
+  const u = new URL(appUrl())
   u.searchParams.set('route', encodePolyline(line))
   u.searchParams.set('name', name)
   if (note) u.searchParams.set('note', note)
@@ -109,7 +114,7 @@ export function tourLink(t: LinkedTour) {
     encInts(p.map((x) => Math.round((x.ele ?? 0) * 10))), encInts(p.map((x) => Math.round(x.t / 1000) - t0)), encInts(p.map((x) => x.hr ?? 0))]
   const gaps = p.flatMap((x, i) => (x.ele == null ? [i] : []))
   if (gaps.length) parts.push(encInts(gaps))
-  return `${location.origin}${import.meta.env.BASE_URL}#tour=${parts.map(encodeURIComponent).join(',')}`
+  return `${appUrl()}#tour=${parts.map(encodeURIComponent).join(',')}`
 }
 
 /** A link cut short or changed on the way (a lone "%", a missing part) is no tour, not a crash. */
@@ -129,7 +134,7 @@ export function linkedTours(hash = location.hash): LinkedTour[] {
 }
 
 export function toursLink(ts: LinkedTour[]) {
-  return `${location.origin}${import.meta.env.BASE_URL}#tours=${ts.map((t) => tourLink(t).split('#tour=')[1]).join(';')}`
+  return `${appUrl()}#tours=${ts.map((t) => tourLink(t).split('#tour=')[1]).join(';')}`
 }
 
 /** A tour in this page's #tour= link, if any. Throws on a damaged link: use linkedTours(). */
