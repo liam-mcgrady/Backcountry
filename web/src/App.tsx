@@ -13,6 +13,7 @@ import { BASEMAPS, DEFAULT_FILTER, NATURAL, NATURAL_LAYERS, WINTER_LAYERS, build
 import { cachedSnowRunout, loadSnowRunout, type SnowRunout } from './lib/snowRunout'
 import { TerrainFilterControls } from './components/TerrainFilter'
 import { Sheet } from './components/Sheet'
+import { LoadGuard } from './components/LoadGuard'
 import { watchAlerts } from './lib/overdue'
 import { AlertBanner, SafetyPanel, TripBanner, useActiveTrip } from './components/SafetyPanel'
 import { NotesPanel } from './components/NotesPanel'
@@ -671,14 +672,14 @@ export default function App() {
       {panel === 'safety' && <SafetyPanel store={tripStore} onClose={() => setPanel('none')} />}
 
       {panel === 'tours' && (
-        <Suspense fallback={<LoadingSheet />}>
+        <LoadGuard title="Tours" onClose={() => { setPanel('none'); setTourOpenId(null) }}><Suspense fallback={<LoadingSheet />}>
         <ToursPanel key={toursKey} alpha={runout} notes={notes} openId={tourOpenId}
           onFly={(samples, name, opts) => { setPanel('none'); setFly({ samples, name, ...opts }) }}
           onRecordStart={() => { setPanel('none'); void coneRef.current?.enable(); geoRef.current?.trigger() }}
           onClose={() => { setPanel('none'); setTourOpenId(null) }}
           onShow={(t) => mapRef.current && showTour(mapRef.current, t)}
           onShowAll={() => { const m = mapRef.current; if (!m) return; setPanel('none'); setTracksOn(true); const n = fitAllTracks(m); if (!n) setToast('No saved tours or planned routes yet.') }} />
-        </Suspense>
+        </Suspense></LoadGuard>
       )}
 
       {panel === 'notes' && (
@@ -689,7 +690,7 @@ export default function App() {
       )}
 
       {panel === 'sos' && <SosSheet onClose={() => setPanel('none')} />}
-      {panel === 'learn' && <Suspense fallback={<LoadingSheet />}><LearnPanel onClose={() => setPanel('none')} /></Suspense>}
+      {panel === 'learn' && <LoadGuard title="Learn" onClose={() => setPanel('none')}><Suspense fallback={<LoadingSheet />}><LearnPanel onClose={() => setPanel('none')} /></Suspense></LoadGuard>}
 
       {panel === 'offline' && (
         <OfflinePanel
