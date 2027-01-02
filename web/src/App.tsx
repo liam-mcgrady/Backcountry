@@ -805,7 +805,9 @@ function OfflinePanel({ basemap, getViewBBox, onClose }: { basemap: string; getV
       {status && <p>{status}</p>}
       <div className="row">
         {running && <button onClick={cancelOffline}>Cancel</button>}
-        <button className="danger" onClick={async () => { await clearOffline(); setOfflineStatus('Offline data cleared.'); refreshUsage() }}>
+        <button className="danger" onClick={async () => {
+          if (!confirm('Delete every offline map on this phone? You’ll need signal to download them again.')) return
+          await clearOffline(); setOfflineStatus('Offline data cleared.'); refreshUsage() }}>
           Clear offline data
         </button>
       </div>
