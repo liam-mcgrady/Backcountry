@@ -23,7 +23,8 @@ export function workerUrl(): string {
 export function setWorkerUrl(u: string) { localStorage.setItem(URL_KEY, u.trim().replace(/\/+$/, '')) }
 
 const load = (): State | null => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') } catch { return null } }
-const save = (s: State) => localStorage.setItem(KEY, JSON.stringify(s))
+/** Never saves without a sign-in: a check that ends after Disconnect has nothing left to add to, and mustn't say "Connected". */
+const save = (s: State) => { if (s.refresh_token) localStorage.setItem(KEY, JSON.stringify(s)) }
 export const stravaState = load
 export function disconnect() { localStorage.removeItem(KEY) }
 export function setSports(sports: string[]) { const s = load(); if (s) save({ ...s, sports }) }
@@ -61,7 +62,8 @@ async function token(): Promise<string> {
   const r = await fetch(`${workerUrl()}/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) })
   if (!r.ok) throw new Error(r.status === 400 || r.status === 401 ? 'Strava sign-in expired: connect again' : `Strava refresh failed (${r.status})`)
   const j = await r.json() as Pick<Tokens, 'access_token' | 'refresh_token' | 'expires_at'>
-  save({ ...s, ...j })
+  const still = load() // gone if you disconnected meanwhile: don't bring the sign-in back
+  if (still) save({ ...still, ...j })
   return j.access_token
 }
 
